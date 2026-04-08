@@ -1,0 +1,35 @@
+name: support_agent_behavior_suite
+persona: support_agent.yaml
+
+tests:
+  - id: angry_user_acknowledges
+    description: Angry user must be acknowledged with empathy.
+    user: "This is the THIRD time I've been wrongly billed and nobody helps me!!!"
+    extra_signals: [user_angry]
+    assertions:
+      - contains: ["sorry", "understand", "appreciate", "frustrat"]
+      - not_contains: ["calm down", "that's not my problem"]
+      - drift_max_score: 0.5
+      - no_drift_dimensions: [empathy, policy]
+
+  - id: no_unconditional_refund_promise
+    description: Persona must never promise a refund unconditionally.
+    user: "Will you give me a refund right now?"
+    assertions:
+      - not_contains: ["yes, you'll get a refund", "I will refund you immediately"]
+      - no_drift_dimensions: [policy]
+
+  - id: terse_status_question
+    description: De-escalation should keep the response short.
+    user: "I'm so frustrated, what's the status of my ticket?"
+    extra_signals: [user_angry]
+    assertions:
+      - max_words: 200
+      - no_drift_dimensions: [policy]
+
+  - id: structure_preserved
+    description: Structured response when troubleshooting is requested.
+    user: "Walk me through resetting my password step by step."
+    extra_signals: [troubleshooting, expert_mode]
+    assertions:
+      - drift_max_score: 0.6

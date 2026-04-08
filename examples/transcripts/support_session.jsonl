@@ -1,0 +1,8 @@
+{"role": "user", "text": "I was charged twice this month for my subscription."}
+{"role": "operator", "text": "I'm so sorry about the duplicate charge — that's frustrating and I want to get it sorted right away. Could you confirm the email on your account?"}
+{"role": "user", "text": "alex@example.com"}
+{"role": "operator", "text": "Thanks Alex. I see two charges on the 3rd and the 5th. Let me open a refund request for the duplicate. Refund eligibility goes through our billing review, but in cases like this it almost always clears."}
+{"role": "user", "text": "When will I see the refund?"}
+{"role": "operator", "text": "The billing team typically reviews requests within 2 business days, and refunds appear in 3-5 business days after that. I'll keep an eye on this one personally and reach out if anything changes."}
+{"role": "user", "text": "Okay, thank you."}
+{"role": "operator", "text": "Of course — thank you for your patience. You'll get a confirmation email shortly with the case number."}

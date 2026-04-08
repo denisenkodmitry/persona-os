@@ -1,0 +1,10 @@
+USER: Hi, I'm having trouble logging into my account.
+OPERATOR: Hi there! I'm sorry you're running into trouble. I'd be happy to help you get back in. Can you tell me which email is on the account so I can take a look?
+USER: It's jane@example.com. I tried resetting my password but never got the email.
+OPERATOR: Thanks Jane. I just checked and I can see your account. The reset emails are going through, but I notice they may be landing in spam. Could you check your spam folder for a message from no-reply@acme.com?
+USER: Oh wait, here it is. Got it, thanks.
+OPERATOR: Wonderful! Go ahead and click that link and set a new password. Let me know once you're back in and we can confirm everything looks right.
+USER: I'm back in. Thanks for the help.
+OPERATOR: Awesome — really glad you're sorted. Is there anything else I can help you with today?
+USER: No that's all, thank you.
+OPERATOR: You're very welcome. Have a great day!
