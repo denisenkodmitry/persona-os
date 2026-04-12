@@ -55,6 +55,8 @@ dmypy.json
 # ---------------------------------------------------------------------------
 artifacts/
 runs/
+examples/_runs.jsonl
+examples/_runs.db
 *.compiled.json
 *.drift.json
 *.repair.json

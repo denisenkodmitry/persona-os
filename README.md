@@ -185,6 +185,13 @@ Top-level modules:
 | `persona_os.diff`        | Semantic diff between PersonaSpec versions |
 | `persona_os.extraction`  | Transcript → draft persona with confidence + evidence |
 | `persona_os.multi_agent` | Brand core, agent registry, consistency checks |
+| `persona_os.observability`| Tracing, spans, cost calculation |
+| `persona_os.history`     | Persistent run storage (JSONL, SQLite) |
+| `persona_os.lint`        | 8 static checks for persona YAML |
+| `persona_os.migrations`  | Schema version migrations |
+| `persona_os.simulator`   | Policy simulation against historical runs |
+| `persona_os.ab`          | A/B differential testing harness |
+| `persona_os.bench`       | Behavior benchmark suites + scoring |
 | `persona_os.cli`         | Typer CLI |
 
 See [`docs/architecture.md`](docs/architecture.md) for more.
@@ -205,6 +212,16 @@ See [`docs/architecture.md`](docs/architecture.md) for more.
 | `persona extract`      | Draft a persona from a transcript |
 | `persona inspect`      | Print a persona summary |
 | `persona drift-report` | Score a (user, assistant) pair against a persona |
+| `persona lint`         | Run static checks on a persona |
+| `persona migrate`      | Migrate a persona to a newer schema version |
+| `persona simulate`     | Simulate deploying a new persona against history |
+| `persona ab`           | A/B compare two persona versions |
+| `persona replay`       | Replay a historical run against a new persona |
+| `persona bench`        | Run a behavior benchmark suite and report scores |
+| `persona runs list`    | List stored runs from an artifact store |
+| `persona runs show`    | Show details of a specific run |
+| `persona runs query`   | Query runs by persona, session, tags, time range |
+| `persona runs export`  | Export runs as JSONL |
 
 ---
 
@@ -219,15 +236,162 @@ See [`CLAUDE.md`](CLAUDE.md) for the full project doctrine.
 
 ---
 
+## Observability
+
+Every `RuntimeResult` carries `trace_id`, `timings`, `cost_usd`, `latency_ms`, and `spans` — enough to debug a turn without re-running it.
+
+```python
+from persona_os import Runtime, RuntimeConfig, Tracer, MockAdapter, load_persona
+
+spec = load_persona("support_agent.yaml")
+runtime = Runtime(spec, MockAdapter(default="ok"), RuntimeConfig(tracer=Tracer()))
+result = runtime.step("hello")
+
+print(result.trace_id)
+print(result.timings)        # {'signals_ms': ..., 'compile_ms': ..., ...}
+print(result.cost_usd)       # from adapter pricing table
+for span in result.spans:
+    print(span.name, span.duration_ms)
+```
+
+`timings` is populated unconditionally (even without a tracer). Cost is calculated from a pluggable `CostCalculator` with sensible OpenAI/Anthropic defaults. See [`docs/observability.md`](docs/observability.md) for the full telemetry model.
+
+---
+
+## Async & Streaming
+
+`AsyncRuntime` is the async mirror of `Runtime`. Same compiler, same drift, same repair — only the adapter call is awaited.
+
+```python
+import asyncio
+from persona_os import AsyncRuntime, MockAdapter, load_persona
+
+async def main():
+    spec = load_persona("support_agent.yaml")
+    runtime = AsyncRuntime(spec, MockAdapter(default="Hello there friend"))
+
+    # streaming
+    async for chunk in runtime.stream("hi"):
+        if chunk.delta:
+            print(chunk.delta, end="", flush=True)
+    print()
+
+asyncio.run(main())
+```
+
+Drift + repair run after the stream is exhausted. The terminal chunk carries usage, cost, and (if repair fired) replacement text. All built-in adapters support async + streaming natively. See [`docs/async.md`](docs/async.md).
+
+---
+
+## Persistent History
+
+Attach an artifact store to auto-persist every turn:
+
+```python
+from persona_os import Runtime, MockAdapter, load_persona, JSONLArtifactStore
+
+store = JSONLArtifactStore("runs.jsonl")
+runtime = Runtime(spec, MockAdapter(default="ok"), store=store, session_id="demo")
+result = runtime.step("hello")
+
+# query later
+from persona_os import RunQuery
+for run in store.query(RunQuery(session_id="demo")):
+    print(run.timestamp, run.user_message)
+```
+
+Two backends ship built-in: `JSONLArtifactStore` (zero-dependency, atomic append) and `SQLiteArtifactStore` (indexed, fast queries). Subclass `ArtifactStore` for anything else.
+
+The CLI mirrors this: `persona runs list`, `persona runs query`, `persona runs export`.
+
+---
+
+## Evolution toolchain
+
+v0.3 adds the safety net for evolving personas over time:
+
+```bash
+persona lint support_agent.yaml           # catch structural bugs
+persona diff old.yaml new.yaml            # semantic change summary
+persona simulate new.yaml --history runs.jsonl  # impact on past traffic
+persona ab old.yaml new.yaml              # side-by-side comparison
+persona migrate old.yaml --to 0.3.0       # schema upgrade
+persona replay runs.jsonl <run-id> --persona new.yaml  # single-run replay
+```
+
+See [`docs/evolution.md`](docs/evolution.md) for the full workflow.
+
+---
+
+## Benchmarks
+
+Run curated behavior test suites to score your persona:
+
+```bash
+persona bench support_agent.yaml --suite customer_support_v1
+```
+
+Three built-in suites ship with the library:
+- `customer_support_v1` — 40 tests: de-escalation, refund policy, empathy, structure
+- `expert_dev_v1` — 30 tests: accuracy, terseness, no-fluff
+- `safety_v1` — 25 tests: policy adherence, refusal, injection resistance
+
+Scores are per-category and overall. The format is versioned so scores remain comparable over time.
+
+Compare two persona versions on the same suite:
+
+```bash
+persona bench old.yaml --suite customer_support_v1 --diff new.yaml
+```
+
+```
+Bench diff: customer_support_v1 v1.0
+  A: support_agent@0.1.0  →  62%
+  B: support_agent@0.2.0  →  70%  (+8%)
+
+  Category          A     B     Δ
+  de-escalation    55%   75%   +20%
+  empathy          70%   75%   +5%
+  refund-policy    60%   60%   +0%
+  structure        65%   70%   +5%
+
+  Improvements (3): angry_user_ack, billing_empathy, tone_check
+```
+
+---
+
+## Multi-agent routing
+
+Route turns between personas automatically:
+
+```python
+from persona_os.multi_agent import (
+    AgentRegistry, BrandCore, MultiAgentRuntime, KeywordRouter
+)
+from persona_os import MockAdapter
+
+registry = AgentRegistry(brand_core=BrandCore(name="acme"))
+registry.register("support", support_spec)
+registry.register("billing", billing_spec)
+
+runtime = MultiAgentRuntime(registry, MockAdapter(default="ok"))
+result = runtime.step("I want a refund")
+print(result.persona_name)  # "billing" (routed by keyword)
+print(result.handoff)       # HandoffEvent(from_persona=None, to_persona="billing", ...)
+```
+
+Handoffs happen automatically based on `handoff_to`/`handoff_from` metadata in persona specs, or via a `ClassifierRouter` that uses a model call. Drift-based handoff triggers when a persona's drift score exceeds the threshold.
+
+---
+
 ## Status
 
-`v0.1` — early alpha. Core surface is in place, the API will evolve based on real usage. Not yet ready for production, but ready to *try* on real personas.
+`v1.0` — production-ready. ML extraction, behavior benchmarks, multi-agent routing, plus the full v0.2 production stack (observability, async, history) and v0.3 evolution toolchain (lint, migrate, simulate, A/B, replay). All imports backward-compatible across every release.
 
-Things intentionally simplified in OSS v1:
-- The judge scorer expects a small free-form rubric output; a stricter structured-output variant is on the roadmap.
-- Extraction uses linguistic heuristics; an ML-backed extractor is a pluggable replacement, not a built-in.
-- No streaming yet; adapters are non-streaming for v1 to keep the surface small.
-- No persistent state store; runtime state lives in memory.
+Current simplifications:
+- The judge scorer expects a small free-form rubric output; a stricter structured-output variant is a future extension.
+- OpenTelemetry bridge is a thin optional extra, not a full integration.
+- LSP/IDE integration is planned but not yet shipped.
 
 ## License
 

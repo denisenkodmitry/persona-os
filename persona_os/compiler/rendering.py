@@ -97,6 +97,19 @@ def render_instructions(
 ) -> str:
     """Combine all rendered sections into the final system instruction."""
     sections: list[str] = []
+    if style.language:
+        sections.append(
+            f"CRITICAL RULE — LANGUAGE: You MUST always respond in \"{style.language}\". "
+            "This overrides everything else. Never use any other language."
+        )
+    else:
+        sections.append(
+            "CRITICAL RULE — LANGUAGE: Detect the language of the user's message and respond "
+            "in THAT SAME language. This is mandatory and overrides all other instructions. "
+            "If the user writes in Russian — reply in Russian. "
+            "Если пользователь пишет по-русски — отвечай по-русски. "
+            "Never default to English when the user writes in another language."
+        )
     sections.append(render_identity(identity))
     sections.append(render_style(style))
     sections.append(render_emotional(emotional))

@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check persona_os/
+
+      - name: Type check (mypy)
+        run: mypy persona_os/ --ignore-missing-imports
+
+      - name: Run tests
+        run: pytest --cov=persona_os --cov-report=term-missing -q
+
+  examples:
+    name: Smoke-test examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Quickstart (mock)
+        run: PYTHONPATH=. python examples/quickstart.py
+
+      - name: Async quickstart (mock)
+        run: PYTHONPATH=. python examples/async_quickstart.py
+
+      - name: With history (mock)
+        run: PYTHONPATH=. python examples/with_history.py

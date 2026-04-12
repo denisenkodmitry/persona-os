@@ -1,4 +1,6 @@
 """Multi-agent governance demo: shared brand core + role overlays + consistency check."""
+from pathlib import Path
+
 from persona_os import load_persona
 from persona_os.multi_agent import (
     AgentRegistry,
@@ -7,8 +9,6 @@ from persona_os.multi_agent import (
     check_consistency,
 )
 from persona_os.spec.models import Policy, RuleSeverity, Style
-
-from pathlib import Path
 
 
 def main() -> None:

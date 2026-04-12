@@ -1,0 +1,59 @@
+# A deliberately flawed persona that triggers every lint check.
+# Used as a test fixture for persona_os.lint.
+
+metadata:
+  name: bad_persona
+  version: 0.1.0
+
+identity:
+  role: test agent
+
+style:
+  tone: friendly
+  forbidden_phrases: ["please hold", "no worries"]
+  preferred_phrases: ["no worries"]    # collision with forbidden
+
+rules:
+  - id: always_greet
+    instruction: Always greet the user warmly.
+    scope: tone
+    severity: soft
+
+  - id: never_greet
+    instruction: Never greet the user.
+    scope: tone
+    severity: soft
+
+  - id: weak_policy_rule
+    instruction: Do not share private data.
+    scope: policy
+    severity: info              # severity ladder violation
+
+repair_rules:
+  - id: fix_unknown
+    triggers: [nonexistent_rule]   # dead repair rule
+    strategy: advisory
+
+modes:
+  - name: empty_mode                   # unreachable — no activate_when
+  - name: dup_a
+    activate_when: [user_angry, urgent]
+  - name: dup_b
+    activate_when: [user_angry, urgent]  # duplicate signals
+
+state:
+  initial: idle
+  states: [idle, active]
+  transitions:
+    - from_state: idle
+      to_state: active
+      "on": start
+    - from_state: ghost          # orphan from_state
+      to_state: nowhere          # orphan to_state
+      "on": vanish
+
+examples:
+  - id: ex1
+    user: hello
+    assistant: hi
+    tags: [nonexistent_mode]     # unused example tag

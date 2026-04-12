@@ -14,7 +14,6 @@ style:
   tone: warm and professional
   formality: neutral
   verbosity: balanced
-  language: en
   forbidden_phrases: ["that's not my problem", "I don't know", "calm down"]
   preferred_phrases: ["I understand", "let me help", "I appreciate"]
 

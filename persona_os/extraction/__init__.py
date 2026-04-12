@@ -8,6 +8,7 @@ from persona_os.extraction.extractor import (
     ExtractionEvidence,
     ExtractionReport,
     Extractor,
+    HeuristicExtractor,
     extract_persona_draft,
 )
 from persona_os.extraction.transcripts import Transcript, Turn, parse_transcript
@@ -17,6 +18,7 @@ __all__ = [
     "ExtractionEvidence",
     "ExtractionReport",
     "Extractor",
+    "HeuristicExtractor",
     "Transcript",
     "Turn",
     "extract_persona_draft",

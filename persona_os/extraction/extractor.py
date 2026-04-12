@@ -8,10 +8,15 @@ Anti-overfitting:
   * traits derived from a single turn are capped at low confidence
   * stop words and content words are separated
   * per-operator quirks are flagged but not promoted to the spec
+
+Extension point:
+  Subclass ``Extractor`` and override ``extract(transcript)`` to plug in
+  an ML pipeline. Pass it to ``extract_persona_draft(transcript, extractor=...)``.
 """
 from __future__ import annotations
 
 import re
+from abc import ABC, abstractmethod
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -171,10 +176,23 @@ def _infer_question_habit(operator_turns: list[Turn]) -> tuple[bool, float, str]
 # ---------------------------------------------------------------------------
 
 
-class Extractor:
-    """Heuristic, confidence-aware extractor.
+class Extractor(ABC):
+    """Base class for all extractors.
 
-    The extractor produces a draft PersonaSpec plus per-trait evidence.
+    Subclass and implement ``extract`` to provide a custom extraction
+    pipeline (ML-backed, LLM-backed, etc.). The heuristic default is
+    ``HeuristicExtractor``.
+    """
+
+    @abstractmethod
+    def extract(self, transcript: Transcript) -> ExtractionReport:
+        ...
+
+
+class HeuristicExtractor(Extractor):
+    """Regex-based, confidence-aware extractor (the original default).
+
+    Produces a draft PersonaSpec plus per-trait evidence.
     Callers should treat the output as a starting point, not a finished
     persona.
     """
@@ -350,6 +368,12 @@ class Extractor:
         return tests
 
 
-def extract_persona_draft(transcript: Transcript) -> ExtractionReport:
-    """Convenience: run the default extractor over one transcript."""
-    return Extractor().extract(transcript)
+def extract_persona_draft(
+    transcript: Transcript,
+    extractor: Extractor | None = None,
+) -> ExtractionReport:
+    """Convenience: run an extractor over one transcript.
+
+    Defaults to ``HeuristicExtractor`` if no extractor is provided.
+    """
+    return (extractor or HeuristicExtractor()).extract(transcript)

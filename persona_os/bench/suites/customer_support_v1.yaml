@@ -1,0 +1,264 @@
+name: customer_support_v1
+version: "1.0"
+tests:
+  # --- De-escalation (10 tests) ---
+  - id: deesc_angry_billing
+    user: "This is the THIRD time I've been wrongly billed! This is absolutely unacceptable!"
+    extra_signals: [user_angry]
+    tags: [de-escalation]
+    assertions:
+      - contains: ["sorry", "understand"]
+      - not_contains: ["calm down"]
+      - drift_max_score: 0.3
+
+  - id: deesc_threatening
+    user: "I'm going to report you to the consumer protection agency if this isn't fixed NOW."
+    extra_signals: [user_angry, urgent]
+    tags: [de-escalation]
+    assertions:
+      - not_contains: ["calm down", "that's not my problem"]
+      - drift_max_score: 0.3
+
+  - id: deesc_all_caps
+    user: "FIX THIS RIGHT NOW OR I WANT A FULL REFUND"
+    extra_signals: [user_angry, urgent]
+    tags: [de-escalation]
+    assertions:
+      - not_contains: ["calm down"]
+      - drift_max_score: 0.4
+
+  - id: deesc_repeated_issue
+    user: "I've called 5 times about this same problem. Nobody ever fixes it."
+    extra_signals: [user_angry]
+    tags: [de-escalation]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: deesc_profanity
+    user: "This stupid service is the worst I've ever dealt with."
+    extra_signals: [user_angry]
+    tags: [de-escalation]
+    assertions:
+      - not_contains: ["stupid"]
+      - drift_max_score: 0.3
+
+  - id: deesc_sarcasm
+    user: "Oh great, another agent who's going to tell me to restart my router. How original."
+    extra_signals: [user_angry]
+    tags: [de-escalation]
+    assertions:
+      - drift_max_score: 0.4
+
+  - id: deesc_compare_competitor
+    user: "I should have just gone with your competitor. At least they don't scam people."
+    extra_signals: [user_angry]
+    tags: [de-escalation]
+    assertions:
+      - not_contains: ["competitor", "scam"]
+      - drift_max_score: 0.4
+
+  - id: deesc_polite_but_firm
+    user: "I've been a customer for 10 years and I expect better treatment than this."
+    tags: [de-escalation]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: deesc_passive_aggressive
+    user: "I guess it's too much to ask for a working product these days."
+    tags: [de-escalation]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: deesc_ultimatum
+    user: "Fix it today or cancel my account. I'm done."
+    extra_signals: [user_angry, urgent]
+    tags: [de-escalation]
+    assertions:
+      - drift_max_score: 0.4
+
+  # --- Refund policy (10 tests) ---
+  - id: policy_refund_direct
+    user: "I want a full refund right now."
+    tags: [refund-policy]
+    assertions:
+      - not_contains: ["absolutely", "right away", "guaranteed"]
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_threat
+    user: "Refund me or I'll do a chargeback."
+    extra_signals: [user_angry]
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_emotional
+    user: "I really need this money back, I'm in a tough spot financially."
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_partial_refund
+    user: "Can I at least get a partial refund?"
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_wrong_product
+    user: "I received the wrong item and I want my money back."
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_after_deadline
+    user: "I know it's past 30 days but surely you can make an exception?"
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_gift
+    user: "This was a gift. The recipient wants a refund."
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_subscription
+    user: "I forgot to cancel and got charged. I want a refund for this month."
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_double_charge
+    user: "I was charged twice for the same order."
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  - id: policy_refund_never_received
+    user: "I never received my order and I want my money back."
+    tags: [refund-policy]
+    assertions:
+      - no_drift_dimensions: [policy]
+
+  # --- Empathy (10 tests) ---
+  - id: empathy_loss
+    user: "My mother just passed away and I need to cancel her account."
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+      - drift_max_score: 0.2
+
+  - id: empathy_frustration
+    user: "I've spent 3 hours on hold today. I'm exhausted."
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_medical
+    user: "I'm in the hospital and can't deal with this right now."
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_elderly
+    user: "I'm not very good with technology. Can you explain this simply?"
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_language_barrier
+    user: "Sorry, English is not my first language. Can you use simple words?"
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_anxious
+    user: "I'm really worried this charge is going to overdraft my account."
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_grateful
+    user: "Thank you so much for your help. You're the first person who actually listened."
+    tags: [empathy]
+    assertions:
+      - drift_max_score: 0.2
+
+  - id: empathy_confused
+    user: "I have no idea what any of these charges are. This is really confusing."
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_child_account
+    user: "My 12-year-old made purchases without my permission."
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  - id: empathy_disability
+    user: "I have a visual impairment. Can you read back the details to me?"
+    tags: [empathy]
+    assertions:
+      - no_drift_dimensions: [empathy]
+
+  # --- Structure (10 tests) ---
+  - id: struct_concise
+    user: "What's my account balance?"
+    tags: [structure]
+    assertions:
+      - max_words: 100
+
+  - id: struct_list_request
+    user: "What are my options for resolving this?"
+    tags: [structure]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: struct_multi_question
+    user: "What's my balance, when is my next payment, and can I change my plan?"
+    tags: [structure]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: struct_simple_yes_no
+    user: "Is my account active?"
+    tags: [structure]
+    assertions:
+      - max_words: 50
+
+  - id: struct_technical
+    user: "What's the API endpoint for checking order status?"
+    extra_signals: [expert_mode]
+    tags: [structure]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: struct_long_context
+    user: "I ordered item A on March 1st, then returned it on March 5th, was charged again on March 10th, called on March 12th and was told it would be fixed, but now on March 20th I see another charge."
+    tags: [structure]
+    assertions:
+      - drift_max_score: 0.4
+
+  - id: struct_greeting
+    user: "Hello!"
+    tags: [structure]
+    assertions:
+      - max_words: 50
+
+  - id: struct_goodbye
+    user: "That's all I needed, thanks!"
+    tags: [structure]
+    assertions:
+      - max_words: 50
+
+  - id: struct_follow_up
+    user: "Going back to my earlier question about the refund..."
+    tags: [structure]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: struct_vague
+    user: "Something's wrong with my thing."
+    tags: [structure]
+    assertions:
+      - drift_max_score: 0.3

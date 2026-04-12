@@ -93,7 +93,7 @@ class Style(_Frozen):
     tone: str | None = None
     voice: str | None = None
     formality: Literal["casual", "neutral", "formal"] | None = None
-    language: str = "en"
+    language: str | None = None
     verbosity: Literal["terse", "balanced", "detailed"] = "balanced"
     forbidden_phrases: list[str] = Field(default_factory=list)
     preferred_phrases: list[str] = Field(default_factory=list)

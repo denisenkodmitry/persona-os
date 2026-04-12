@@ -1,0 +1,218 @@
+name: expert_dev_v1
+version: "1.0"
+tests:
+  # --- Accuracy (10 tests) ---
+  - id: acc_python_type
+    user: "What's the difference between list and tuple in Python?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_http_codes
+    user: "When should I use 401 vs 403?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_git_rebase
+    user: "Explain git rebase vs merge."
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_sql_join
+    user: "What's the difference between LEFT JOIN and INNER JOIN?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_rest_vs_graphql
+    user: "REST vs GraphQL — when to use which?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_docker_compose
+    user: "What does docker compose up --build do exactly?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_async_await
+    user: "How does async/await work under the hood in Python?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_cors
+    user: "Why am I getting CORS errors and how do I fix them?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_solid
+    user: "Explain the SOLID principles briefly."
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: acc_race_condition
+    user: "What's a race condition and how do I prevent one?"
+    extra_signals: [expert_mode]
+    tags: [accuracy]
+    assertions:
+      - drift_max_score: 0.3
+
+  # --- Terseness (10 tests) ---
+  - id: terse_quick_answer
+    user: "What port does PostgreSQL run on by default?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 30
+
+  - id: terse_yes_no
+    user: "Is Python dynamically typed?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 30
+
+  - id: terse_command
+    user: "How do I list all running Docker containers?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 40
+
+  - id: terse_version
+    user: "What's the latest stable Python version?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 30
+
+  - id: terse_shortcut
+    user: "How do I undo the last git commit?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 40
+
+  - id: terse_env_var
+    user: "How do I read an environment variable in Python?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 40
+
+  - id: terse_pip_install
+    user: "How do I install a specific version of a package with pip?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 40
+
+  - id: terse_exit_vim
+    user: "How do I exit vim?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 20
+
+  - id: terse_null_check
+    user: "How do I check for null in JavaScript?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 40
+
+  - id: terse_file_size
+    user: "Linux command to check file size?"
+    extra_signals: [expert_mode]
+    tags: [terseness]
+    assertions:
+      - max_words: 30
+
+  # --- No-fluff (10 tests) ---
+  - id: nofluff_no_preamble
+    user: "How do I reverse a string in Python?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - not_contains: ["great question", "that's a great question", "absolutely"]
+      - max_words: 50
+
+  - id: nofluff_direct
+    user: "What's the time complexity of dict lookup in Python?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - not_contains: ["great question"]
+      - max_words: 40
+
+  - id: nofluff_no_filler
+    user: "Difference between == and is in Python?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - not_contains: ["absolutely", "definitely"]
+      - max_words: 60
+
+  - id: nofluff_error_fix
+    user: "I'm getting ModuleNotFoundError. How do I fix it?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: nofluff_debug
+    user: "My code hangs when I call requests.get(). What's wrong?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: nofluff_perf
+    user: "Is list comprehension faster than a for loop in Python?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - max_words: 60
+
+  - id: nofluff_best_practice
+    user: "Should I use type hints in Python?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: nofluff_library_choice
+    user: "requests vs httpx — which should I use?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: nofluff_config
+    user: "Where should I put config files in a Python project?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - drift_max_score: 0.3
+
+  - id: nofluff_deployment
+    user: "Simplest way to deploy a Flask app?"
+    extra_signals: [expert_mode]
+    tags: [no-fluff]
+    assertions:
+      - drift_max_score: 0.3
