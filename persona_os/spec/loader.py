@@ -9,8 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from persona_os.spec.models import PersonaSpec
+
+
+class PersonaLoadError(ValueError):
+    """Raised when a persona YAML file cannot be loaded or validated."""
 
 
 def _merge_lists_by_id(parent: list[dict[str, Any]], child: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -71,26 +76,52 @@ def _resolve_extends(data: dict[str, Any], base_dir: Path) -> dict[str, Any]:
     return merged
 
 
+def _fmt_validation_error(e: ValidationError, source: str) -> str:
+    """Format a Pydantic ValidationError into a readable multi-line string."""
+    lines = [f"Invalid persona spec in {source}:"]
+    for err in e.errors():
+        loc = " → ".join(str(x) for x in err["loc"]) if err["loc"] else "(root)"
+        lines.append(f"  • {loc}: {err['msg']}")
+    return "\n".join(lines)
+
+
 def load_persona(path: str | Path) -> PersonaSpec:
     """Load a persona spec from a YAML file, resolving inheritance."""
     p = Path(path).resolve()
     if not p.exists():
         raise FileNotFoundError(f"Persona file not found: {p}")
-    raw = yaml.safe_load(p.read_text())
+    try:
+        raw = yaml.safe_load(p.read_text())
+    except yaml.YAMLError as e:
+        raise PersonaLoadError(f"YAML syntax error in {p}:\n  {e}") from e
     if not isinstance(raw, dict):
-        raise ValueError(f"Persona file must contain a YAML mapping at the top level: {p}")
-    resolved = _resolve_extends(raw, p.parent)
-    return PersonaSpec.model_validate(resolved)
+        raise PersonaLoadError(f"Persona file must contain a YAML mapping, got {type(raw).__name__}: {p}")
+    try:
+        resolved = _resolve_extends(raw, p.parent)
+    except FileNotFoundError as e:
+        raise PersonaLoadError(str(e)) from e
+    try:
+        return PersonaSpec.model_validate(resolved)
+    except ValidationError as e:
+        raise PersonaLoadError(_fmt_validation_error(e, str(p))) from e
 
 
 def load_persona_from_string(yaml_text: str) -> PersonaSpec:
     """Load a persona spec from a YAML string. Inheritance is not supported in this mode."""
-    raw = yaml.safe_load(yaml_text)
+    try:
+        raw = yaml.safe_load(yaml_text)
+    except yaml.YAMLError as e:
+        raise PersonaLoadError(f"YAML syntax error:\n  {e}") from e
     if not isinstance(raw, dict):
-        raise ValueError("Persona YAML must be a mapping at the top level")
+        raise PersonaLoadError(f"Persona YAML must be a mapping, got {type(raw).__name__}")
     if "extends" in raw:
-        raise ValueError("load_persona_from_string does not support 'extends'; use load_persona() with a file path")
-    return PersonaSpec.model_validate(raw)
+        raise PersonaLoadError(
+            "'extends' is not supported in load_persona_from_string; use load_persona() with a file path"
+        )
+    try:
+        return PersonaSpec.model_validate(raw)
+    except ValidationError as e:
+        raise PersonaLoadError(_fmt_validation_error(e, "<string>")) from e
 
 
 def dump_persona(spec: PersonaSpec, path: str | Path) -> None:

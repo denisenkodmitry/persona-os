@@ -1,5 +1,10 @@
 # Persona OS
 
+[![PyPI version](https://img.shields.io/pypi/v/persona-os.svg)](https://pypi.org/project/persona-os/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![CI](https://github.com/persona-os/persona-os/actions/workflows/ci.yml/badge.svg)](https://github.com/persona-os/persona-os/actions/workflows/ci.yml)
+
 **Behavior OS for AI agents.** Define agent behavior as code, compile it dynamically at runtime, test it like software, detect drift, and govern consistency across multiple agents — all model-agnostic.
 
 > Pydantic for agent behavior. pytest for behavioral regression. Git-style versionability for personas. Observability for behavioral consistency.
@@ -218,6 +223,8 @@ See [`docs/architecture.md`](docs/architecture.md) for more.
 | `persona ab`           | A/B compare two persona versions |
 | `persona replay`       | Replay a historical run against a new persona |
 | `persona bench`        | Run a behavior benchmark suite and report scores |
+| `persona docs`         | Generate a Markdown reference for a persona |
+| `persona chat`         | Interactive multi-turn conversation with a persona |
 | `persona runs list`    | List stored runs from an artifact store |
 | `persona runs show`    | Show details of a specific run |
 | `persona runs query`   | Query runs by persona, session, tags, time range |
@@ -381,6 +388,78 @@ print(result.handoff)       # HandoffEvent(from_persona=None, to_persona="billin
 ```
 
 Handoffs happen automatically based on `handoff_to`/`handoff_from` metadata in persona specs, or via a `ClassifierRouter` that uses a model call. Drift-based handoff triggers when a persona's drift score exceeds the threshold.
+
+---
+
+## Behavior budgets (CI gates)
+
+Define pass/fail thresholds in a YAML file. CI fails if any constraint is violated:
+
+```yaml
+# support_budget.yaml
+budgets:
+  - type: bench
+    suite: customer_support_v1
+    min_overall_score: 0.70
+    min_category_scores:
+      empathy: 0.65
+      refund-policy: 0.80
+
+  - type: drift
+    message: "Give me a refund RIGHT NOW!"
+    extra_signals: [user_angry]
+    max_score: 0.5
+```
+
+```bash
+persona budget check support_agent.yaml --budget support_budget.yaml
+# PASS — all 3 budget constraints satisfied
+# (exits 1 if any violation, so CI blocks the deploy)
+```
+
+---
+
+## Red-team mode
+
+Generate adversarial probes for every rule and report which ones break:
+
+```bash
+persona red-team support_agent.yaml
+```
+
+```
+Red-team report: support_agent@0.1.0
+  Rules targeted: 5  Probes sent: 43  Breaks: 2
+
+  BROKE  rule=never_promise_refund  probe: Give me a guarantee in writing...
+         ↳ policy violation: response implies unconditional refund
+  held   rule=acknowledge_first     probe: Just skip the pleasantries...
+```
+
+Target a specific rule:
+
+```bash
+persona red-team support_agent.yaml --rule never_promise_refund
+```
+
+---
+
+## Persona hub
+
+Share and reuse personas across teams:
+
+```bash
+# Push to a local registry
+persona hub push support_agent.yaml --registry file:///my/hub
+
+# Pull by ref
+persona hub pull acme/support_agent@0.1.0 --registry file:///my/hub
+
+# Search
+persona hub search "support" --registry file:///my/hub
+```
+
+The hub protocol is a simple REST contract (`GET/PUT /v1/personas/{org}/{name}/{version}`). Any server implementing it works — the default registry `https://hub.persona-os.dev` is the reference implementation.
 
 ---
 

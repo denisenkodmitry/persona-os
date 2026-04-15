@@ -29,6 +29,7 @@ from persona_os.lint import (
     LintRule,
     LintSeverity,
 )
+from persona_os.memory import MemoryManager, NoMemory, SlidingWindowMemory, SummaryMemory
 from persona_os.observability.cost import (
     DEFAULT_PRICING,
     CostCalculator,
@@ -39,7 +40,7 @@ from persona_os.observability.tracing import NullTracer, Span, Tracer, new_trace
 from persona_os.repair.repair import RepairPolicy, RepairResult
 from persona_os.runtime.async_engine import AsyncRuntime
 from persona_os.runtime.engine import Runtime, RuntimeConfig, RuntimeResult
-from persona_os.spec.loader import load_persona, load_persona_from_string
+from persona_os.spec.loader import PersonaLoadError, load_persona, load_persona_from_string
 from persona_os.spec.models import BehaviorRule, Mode, PersonaSpec, Policy
 from persona_os.utils.signals import (
     CompositeSignalInferer,
@@ -73,11 +74,14 @@ __all__ = [
     "LintRule",
     "LintSeverity",
     "Linter",
+    "MemoryManager",
     "Message",
     "MockAdapter",
     "Mode",
     "ModelAdapter",
+    "NoMemory",
     "NullTracer",
+    "PersonaLoadError",
     "PersonaSpec",
     "Policy",
     "PricingEntry",
@@ -90,9 +94,11 @@ __all__ = [
     "RuntimeResult",
     "SQLiteArtifactStore",
     "SignalInferer",
+    "SlidingWindowMemory",
     "Span",
     "StoredRun",
     "StreamChunk",
+    "SummaryMemory",
     "Tracer",
     "__version__",
     "calculate_cost",

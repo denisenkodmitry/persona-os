@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -88,6 +89,10 @@ class BehaviorTest(BaseModel):
     user: str
     extra_signals: list[str] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
+    judge_assertions: list[str] = Field(
+        default_factory=list,
+        description="LLM-as-a-judge criteria — each string is a natural-language criterion.",
+    )
     tags: list[str] = Field(default_factory=list)
 
 
@@ -113,10 +118,17 @@ class BehaviorTestResult(BaseModel):
 class BehaviorTestRunner:
     """Run a behavior test suite against a persona and adapter."""
 
-    def __init__(self, spec: PersonaSpec, adapter: ModelAdapter, config: RuntimeConfig | None = None) -> None:
+    def __init__(
+        self,
+        spec: PersonaSpec,
+        adapter: ModelAdapter,
+        config: RuntimeConfig | None = None,
+        judge_scorer: Any | None = None,  # JudgeScorer | None
+    ) -> None:
         self.spec = spec
         self.adapter = adapter
         self.config = config or RuntimeConfig()
+        self.judge_scorer = judge_scorer
 
     def run(self, suite: BehaviorTestSuite | Iterable[BehaviorTest]) -> list[BehaviorTestResult]:
         tests: Iterable[BehaviorTest]
@@ -132,6 +144,20 @@ class BehaviorTestRunner:
             errors: list[str] = []
             for a in test.assertions:
                 errors.extend(a.evaluate(result))
+            # Judge assertions — only run if a scorer is provided
+            if test.judge_assertions and self.judge_scorer is not None:
+                for criterion in test.judge_assertions:
+                    verdict = self.judge_scorer.score(test.user, result.text, criterion)
+                    if not verdict.passed:
+                        errors.append(
+                            f"judge: [{verdict.score:.2f}] {criterion!r} — {verdict.reasoning}"
+                        )
+            elif test.judge_assertions and self.judge_scorer is None:
+                # Warn but don't fail — judge assertions require explicit opt-in
+                errors.append(
+                    f"judge: {len(test.judge_assertions)} criterion(ia) skipped "
+                    "(no judge_scorer provided — pass judge_scorer= to BehaviorTestRunner)"
+                )
             results.append(
                 BehaviorTestResult(
                     test_id=test.id,

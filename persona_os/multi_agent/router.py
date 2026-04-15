@@ -122,3 +122,71 @@ class ClassifierRouter(Router):
 
         # Fallback: first name
         return names[0]
+
+
+class RoundRobinRouter(Router):
+    """Rotate through personas in registration order.
+
+    Useful for testing or load-distributing scenarios where you want
+    each turn to be handled by the next persona in the list.
+    """
+
+    def __init__(self) -> None:
+        self._index = 0
+
+    def route(
+        self,
+        message: str,
+        history: list[Message],
+        registry: AgentRegistry,
+    ) -> str:
+        names = list(registry.personas.keys())
+        if not names:
+            raise ValueError("No personas registered.")
+        chosen = names[self._index % len(names)]
+        self._index += 1
+        return chosen
+
+
+class StickyRouter(Router):
+    """Keep the same persona until it explicitly signals a handoff.
+
+    Stays on the current persona unless a ``[HANDOFF: <name>]`` marker
+    appears in the assistant's last response. This is useful when you
+    want the persona to control its own handoff via instruction rather
+    than via keyword matching.
+    """
+
+    _MARKER = "[HANDOFF:"
+
+    def __init__(self, default: str | None = None) -> None:
+        self._current: str | None = default
+
+    def route(
+        self,
+        message: str,
+        history: list[Message],
+        registry: AgentRegistry,
+    ) -> str:
+        names = list(registry.personas.keys())
+        if not names:
+            raise ValueError("No personas registered.")
+
+        # Check last assistant message for handoff marker
+        for m in reversed(history):
+            if m.role == Role.ASSISTANT:
+                if self._MARKER in m.content:
+                    # Extract target name: "[HANDOFF: billing]" → "billing"
+                    start = m.content.index(self._MARKER) + len(self._MARKER)
+                    end = m.content.index("]", start) if "]" in m.content[start:] else len(m.content)
+                    target = m.content[start:end].strip()
+                    if target in registry.personas:
+                        self._current = target
+                break
+
+        if self._current and self._current in registry.personas:
+            return self._current
+
+        # Default: first persona
+        self._current = names[0]
+        return self._current

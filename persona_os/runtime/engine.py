@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from persona_os.adapters.base import AdapterRequest, Message, ModelAdapter, Role
 from persona_os.compiler.compiler import CompileContext, CompiledPersona, Compiler
 from persona_os.drift.detector import DriftDetector, DriftReport
+from persona_os.memory import MemoryManager, NoMemory
 from persona_os.observability.tracing import NullTracer, Span, Tracer, new_trace_id
 from persona_os.repair.repair import RepairPolicy, RepairResult, apply_repair
 from persona_os.spec.models import PersonaSpec
@@ -53,6 +54,9 @@ class RuntimeConfig(BaseModel):
     # ``DefaultSignalInferer`` when ``None``. Pass any object that
     # implements the ``SignalInferer`` protocol to override.
     signal_inferer: SignalInferer | None = None
+    # Conversation memory manager. Controls how history is compressed for
+    # long sessions. Defaults to NoMemory (full history, current behaviour).
+    memory: MemoryManager | None = None
 
 
 class RuntimeResult(BaseModel):
@@ -167,7 +171,9 @@ class Runtime:
                 timings["compile_ms"] = _now_ms() - t0
 
             # ----------------------------------------------------- generate
-            history_with_user = self._history + [
+            memory = self.config.memory or NoMemory()
+            compressed_history = memory.compress(self._history)
+            history_with_user = compressed_history + [
                 Message(role=Role.USER, content=user_message)
             ]
             request = AdapterRequest(

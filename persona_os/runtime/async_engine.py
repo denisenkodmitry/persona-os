@@ -25,6 +25,7 @@ from persona_os.adapters.base import (
 )
 from persona_os.compiler.compiler import CompileContext, Compiler
 from persona_os.drift.detector import DriftDetector, DriftReport
+from persona_os.memory import NoMemory
 from persona_os.observability.tracing import NullTracer, Tracer
 from persona_os.repair.repair import RepairPolicy, RepairResult, apply_repair
 from persona_os.runtime.engine import RuntimeConfig, RuntimeResult
@@ -136,7 +137,9 @@ class AsyncRuntime:
                 c_span.attributes["active_rule_ids"] = list(compiled.active_rule_ids)
                 timings["compile_ms"] = _now_ms() - t0
 
-            history_with_user = self._history + [
+            memory = self.config.memory or NoMemory()
+            compressed_history = memory.compress(self._history)
+            history_with_user = compressed_history + [
                 Message(role=Role.USER, content=user_message)
             ]
             request = AdapterRequest(
@@ -254,7 +257,9 @@ class AsyncRuntime:
             self._state = compiled.active_state
             timings["compile_ms"] = _now_ms() - t0
 
-            history_with_user = self._history + [
+            memory = self.config.memory or NoMemory()
+            compressed_history = memory.compress(self._history)
+            history_with_user = compressed_history + [
                 Message(role=Role.USER, content=user_message)
             ]
             request = AdapterRequest(

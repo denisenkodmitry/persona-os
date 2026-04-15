@@ -1,0 +1,6 @@
+- tag: v0.1.0
+  persona_name: support_agent
+  persona_version: 0.1.0
+  created_at: '2026-04-15T10:52:57.203340Z'
+  message: initial release
+  path: .versions/support_agent/v0.1.0.yaml

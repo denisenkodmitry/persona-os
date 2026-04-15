@@ -1,0 +1,192 @@
+name: Bench Regression
+
+# Run on every PR to detect behavioral regressions in persona specs.
+# Compares the PR's persona changes against main using the built-in
+# benchmark suites. Posts a score-delta comment and fails if any suite
+# regresses beyond the configured threshold.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      # Only trigger when persona YAMLs or the bench/testing code changes
+      - "examples/personas/**"
+      - "persona_os/bench/**"
+      - "persona_os/testing/**"
+      - "persona_os/compiler/**"
+      - "persona_os/drift/**"
+      - "persona_os/spec/**"
+
+permissions:
+  pull-requests: write   # allows posting a comment on the PR
+  contents: read
+
+jobs:
+  bench-regression:
+    name: Behavior Benchmark Regression
+    runs-on: ubuntu-latest
+
+    env:
+      # Fail if overall score drops more than this fraction (5 = 5 pp)
+      REGRESSION_THRESHOLD: "0.05"
+      # Comma-separated list of suite names to run
+      SUITES: "core_v1"
+
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          path: pr
+
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: base
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install PR branch
+        run: pip install -e "./pr[dev]"
+
+      - name: Run bench on PR branch
+        id: bench_pr
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          for suite in $(echo "$SUITES" | tr ',' ' '); do
+            for persona in pr/examples/personas/*.yaml; do
+              name=$(basename "$persona" .yaml)
+              echo "=== PR: $name / $suite ==="
+              persona bench "$persona" --suite "$suite" --json \
+                > "results/pr_${name}_${suite}.json" 2>&1 || true
+            done
+          done
+
+      - name: Install base branch (main)
+        run: pip install -e "./base[dev]" --quiet
+
+      - name: Run bench on main branch
+        id: bench_base
+        run: |
+          set -euo pipefail
+          for suite in $(echo "$SUITES" | tr ',' ' '); do
+            for persona in base/examples/personas/*.yaml; do
+              name=$(basename "$persona" .yaml)
+              echo "=== BASE: $name / $suite ==="
+              persona bench "$persona" --suite "$suite" --json \
+                > "results/base_${name}_${suite}.json" 2>&1 || true
+            done
+          done
+
+      - name: Reinstall PR branch for diff
+        run: pip install -e "./pr[dev]" --quiet
+
+      - name: Generate diff report
+        id: diff_report
+        run: |
+          python - <<'PYEOF'
+          import json, os, sys
+          from pathlib import Path
+
+          results = Path("results")
+          threshold = float(os.environ.get("REGRESSION_THRESHOLD", "0.05"))
+          suites = os.environ.get("SUITES", "core_v1").split(",")
+
+          comment_lines = ["## Bench Regression Report\n"]
+          regressions = []
+
+          for suite in suites:
+              pr_files = sorted(results.glob(f"pr_*_{suite}.json"))
+              for pr_file in pr_files:
+                  name = pr_file.name.removeprefix("pr_").removesuffix(f"_{suite}.json")
+                  base_file = results / f"base_{name}_{suite}.json"
+
+                  if not base_file.exists():
+                      comment_lines.append(f"- **{name}** / {suite}: no baseline (new persona)")
+                      continue
+
+                  try:
+                      pr_data = json.loads(pr_file.read_text())
+                      base_data = json.loads(base_file.read_text())
+                  except json.JSONDecodeError:
+                      comment_lines.append(f"- **{name}** / {suite}: could not parse result (error?)")
+                      continue
+
+                  pr_score = pr_data.get("overall_score", 0)
+                  base_score = base_data.get("overall_score", 0)
+                  delta = pr_score - base_score
+                  sign = "+" if delta >= 0 else ""
+                  icon = "✅" if delta >= -threshold else "❌"
+
+                  comment_lines.append(
+                      f"| {icon} | **{name}** | {suite} "
+                      f"| {base_score:.1%} | {pr_score:.1%} | {sign}{delta:.1%} |"
+                  )
+
+                  if delta < -threshold:
+                      regressions.append(f"{name}/{suite}: {sign}{delta:.1%}")
+
+          header = "| | Persona | Suite | Base | PR | Δ |\n|---|---|---|---|---|---|\n"
+          body = "\n".join(comment_lines)
+          if not any("|" in l for l in comment_lines):
+              body += "\n_No comparable personas found._"
+          else:
+              body = "## Bench Regression Report\n\n" + header + "\n".join(
+                  l for l in comment_lines if "|" in l
+              )
+
+          if regressions:
+              body += f"\n\n> ⚠️ **Regressions detected** (>{threshold:.0%} drop):\n"
+              for r in regressions:
+                  body += f"> - {r}\n"
+
+          # Write comment body to file
+          Path("bench_comment.md").write_text(body)
+
+          # Write regression flag
+          Path("has_regressions.txt").write_text("1" if regressions else "0")
+          PYEOF
+
+      - name: Post PR comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('bench_comment.md', 'utf8');
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const botComment = comments.find(c =>
+              c.user.type === 'Bot' && c.body.includes('Bench Regression Report')
+            );
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Fail on regression
+        run: |
+          flag=$(cat has_regressions.txt)
+          if [ "$flag" = "1" ]; then
+            echo "::error::Benchmark regression detected — see PR comment for details."
+            exit 1
+          fi
+          echo "No regressions detected."
