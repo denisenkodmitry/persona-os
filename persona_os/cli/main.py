@@ -225,6 +225,102 @@ def run(
 
 
 # ---------------------------------------------------------------------------
+# chat
+# ---------------------------------------------------------------------------
+
+
+@app.command()
+def chat(
+    persona: Path = typer.Argument(..., exists=True),
+    adapter: str = typer.Option(
+        "mock", "--adapter", "-a", help="Adapter: mock, local, openai, anthropic, litellm"
+    ),
+    model: str | None = typer.Option(None, "--model", "-m"),
+    api_key: str | None = typer.Option(None, "--api-key"),
+    base_url: str | None = typer.Option(None, "--base-url"),
+    language: str | None = typer.Option(None, "--language", "-l", help="Force response language"),
+    store: Path | None = typer.Option(None, "--store", help="Persist turns to JSONL store"),
+    session: str | None = typer.Option(None, "--session", help="Session id for stored runs"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show drift/mode after each turn"),
+) -> None:
+    """Start an interactive multi-turn conversation with a persona.
+
+    Type your messages and press Enter. Commands:
+      /quit or /exit — end the session
+      /reset         — clear conversation history
+      /info          — show active modes, state, drift for last turn
+    """
+    spec = _load(persona)
+    if language is not None:
+        spec = spec.model_copy(update={"style": spec.style.model_copy(update={"language": language})})
+
+    llm_adapter = _build_adapter(adapter, model, api_key, base_url, None)
+    artifact_store = None
+    if store is not None:
+        from persona_os.history.jsonl_store import JSONLArtifactStore
+        artifact_store = JSONLArtifactStore(store)
+
+    runtime = Runtime(spec, llm_adapter, store=artifact_store, session_id=session)
+
+    console.print(
+        f"[bold green]Persona OS[/bold green] — chatting with "
+        f"[cyan]{spec.metadata.name}[/cyan] v{spec.metadata.version}"
+    )
+    console.print("[dim]Commands: /quit  /reset  /info[/dim]\n")
+
+    last_result = None
+
+    while True:
+        try:
+            user_input = input("You: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[dim]Session ended.[/dim]")
+            break
+
+        if not user_input:
+            continue
+
+        if user_input.lower() in ("/quit", "/exit"):
+            console.print("[dim]Session ended.[/dim]")
+            break
+
+        if user_input.lower() == "/reset":
+            runtime.reset()
+            last_result = None
+            console.print("[dim]History cleared.[/dim]")
+            continue
+
+        if user_input.lower() == "/info":
+            if last_result is None:
+                console.print("[dim]No turn yet.[/dim]")
+            else:
+                console.print(f"  Modes:  {last_result.compiled.active_mode_names or '—'}")
+                console.print(f"  State:  {last_result.compiled.active_state or '—'}")
+                console.print(f"  Drift:  {last_result.drift.overall_score:.2f}")
+                if last_result.drift.findings:
+                    for f in last_result.drift.findings:
+                        console.print(f"  [yellow]  {f.dimension.value}/{f.severity.value}: {f.message}[/yellow]")
+            continue
+
+        try:
+            last_result = runtime.step(user_input)
+        except Exception as exc:
+            console.print(f"[red]Error: {exc}[/red]")
+            continue
+
+        console.print(f"\n[bold cyan]{spec.metadata.name}:[/bold cyan] {last_result.text}\n")
+
+        if verbose:
+            parts = []
+            if last_result.compiled.active_mode_names:
+                parts.append(f"modes={last_result.compiled.active_mode_names}")
+            parts.append(f"drift={last_result.drift.overall_score:.2f}")
+            if last_result.latency_ms:
+                parts.append(f"{last_result.latency_ms:.0f}ms")
+            console.print(f"[dim]  {' · '.join(parts)}[/dim]\n")
+
+
+# ---------------------------------------------------------------------------
 # test
 # ---------------------------------------------------------------------------
 
