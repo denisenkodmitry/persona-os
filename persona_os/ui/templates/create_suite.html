@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}New Suite — Persona OS{% endblock %}
+{% block nav_create_suite %}bg-gray-700 text-gray-100{% endblock %}
+{% block page_title %}New Test Suite{% endblock %}
+
+{% block content %}
+<div x-data="createSuitePage()">
+
+  <div class="max-w-5xl mx-auto">
+
+    <p class="text-sm text-gray-400 mb-6">
+      Build a behavior test suite. Add tests using the form below — each test defines a user message
+      and assertions the agent response must satisfy. The YAML preview updates in real-time and can be
+      edited directly.
+    </p>
+
+    <!-- Suite metadata -->
+    <div class="bg-gray-900 rounded-lg border border-gray-700 p-5 mb-4">
+      <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">Suite Metadata</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="text-xs text-gray-500 block mb-1">Suite name (filename) <span class="text-red-400">*</span></label>
+          <input x-model="suiteName" @input="rebuildYaml()" placeholder="my_suite_v1"
+                 class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1">Display name</label>
+          <input x-model="suiteDisplayName" @input="rebuildYaml()" placeholder="My Behavior Suite"
+                 class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 block mb-1">Target persona (optional)</label>
+          <select x-model="targetPersona" @change="rebuildYaml()"
+                  class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="">— any —</option>
+            {% for p in personas %}
+            <option value="{{ p }}">{{ p }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+
+      <!-- Left: Test builder -->
+      <div class="space-y-4">
+
+        <!-- Add test form -->
+        <div class="bg-gray-900 rounded-lg border border-gray-700 p-5">
+          <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">Add Test</h3>
+          <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs text-gray-500 block mb-1">Test ID <span class="text-red-400">*</span></label>
+                <input x-model="newTest.id" placeholder="test_friendly_greeting"
+                       class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+              </div>
+              <div>
+                <label class="text-xs text-gray-500 block mb-1">Tags (comma-sep)</label>
+                <input x-model="newTest.tags" placeholder="greeting, tone"
+                       class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 block mb-1">Description</label>
+              <input x-model="newTest.description" placeholder="Agent greets user politely"
+                     class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 block mb-1">User message <span class="text-red-400">*</span></label>
+              <textarea x-model="newTest.user" rows="2" placeholder="Hello! Can you help me?"
+                        class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 resize-none"></textarea>
+            </div>
+
+            <!-- Assertions -->
+            <div>
+              <div class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-2">Assertions</div>
+              <div class="grid grid-cols-1 gap-2">
+                <div class="flex gap-2">
+                  <div class="flex-1">
+                    <label class="text-xs text-gray-600 block mb-0.5">contains (comma-sep)</label>
+                    <input x-model="newTest.contains" placeholder="sorry, understand"
+                           class="w-full bg-gray-800 border border-gray-600 rounded-md px-2 py-1.5 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                  </div>
+                  <div class="flex-1">
+                    <label class="text-xs text-gray-600 block mb-0.5">not_contains (comma-sep)</label>
+                    <input x-model="newTest.not_contains" placeholder="calm down, not my problem"
+                           class="w-full bg-gray-800 border border-gray-600 rounded-md px-2 py-1.5 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                  </div>
+                </div>
+                <div class="flex gap-2">
+                  <div class="flex-1">
+                    <label class="text-xs text-gray-600 block mb-0.5">drift_max_score</label>
+                    <input x-model="newTest.drift_max_score" type="number" min="0" max="1" step="0.05" placeholder="0.3"
+                           class="w-full bg-gray-800 border border-gray-600 rounded-md px-2 py-1.5 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                  </div>
+                  <div class="flex-1">
+                    <label class="text-xs text-gray-600 block mb-0.5">max_words</label>
+                    <input x-model="newTest.max_words" type="number" min="1" placeholder="150"
+                           class="w-full bg-gray-800 border border-gray-600 rounded-md px-2 py-1.5 text-xs text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button @click="addTest()"
+                    :disabled="!newTest.id.trim() || !newTest.user.trim()"
+                    class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm rounded-lg px-4 py-2 transition-colors">
+              Add Test
+            </button>
+          </div>
+        </div>
+
+        <!-- Test list -->
+        <div x-show="tests.length > 0" x-cloak class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+          <div class="px-5 py-3 border-b border-gray-700 flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+              Tests (<span x-text="tests.length"></span>)
+            </h3>
+          </div>
+          <div class="divide-y divide-gray-800 max-h-96 overflow-y-auto scrollbar-thin">
+            <template x-for="(t, idx) in tests" :key="idx">
+              <div class="flex items-start gap-3 px-4 py-3">
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-mono text-xs text-indigo-400" x-text="t.id"></span>
+                    <template x-for="tag in (t.tags || [])" :key="tag">
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400" x-text="tag"></span>
+                    </template>
+                  </div>
+                  <p class="text-xs text-gray-400 truncate mt-0.5" x-text="t.user"></p>
+                  <p x-show="t.assertions_summary" class="text-xs text-gray-600 truncate"
+                     x-text="(t.assertions_summary || []).join(' | ')"></p>
+                </div>
+                <button @click="removeTest(idx)"
+                        class="text-gray-600 hover:text-red-400 transition-colors flex-shrink-0 mt-0.5">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </template>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right: YAML preview + save -->
+      <div class="space-y-4">
+        <div class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+          <div class="flex items-center justify-between px-5 py-3 border-b border-gray-700">
+            <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">YAML Preview</span>
+            <span class="text-xs text-gray-600">Edit directly or use the form</span>
+          </div>
+          <textarea x-model="yamlText"
+                    rows="28"
+                    spellcheck="false"
+                    class="w-full bg-gray-800 font-mono text-xs text-green-300 px-4 py-3 focus:outline-none resize-y"></textarea>
+        </div>
+
+        <!-- Actions -->
+        <div class="flex items-center gap-3">
+          <button @click="save()"
+                  :disabled="saving || !suiteName.trim()"
+                  class="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-medium rounded-lg transition-colors">
+            <span x-show="!saving">Save Suite</span>
+            <span x-show="saving" x-cloak>Saving…</span>
+          </button>
+        </div>
+
+        <!-- Errors -->
+        <div x-show="errors.length > 0" x-cloak
+             class="bg-red-900/20 border border-red-700/40 rounded-lg p-4">
+          <ul class="space-y-1">
+            <template x-for="(e, i) in errors" :key="i">
+              <li class="text-sm text-red-300 font-mono" x-text="e"></li>
+            </template>
+          </ul>
+        </div>
+
+        <!-- Success -->
+        <div x-show="savedName" x-cloak
+             class="bg-green-900/20 border border-green-700/40 rounded-lg p-4 flex items-center gap-3">
+          <svg class="w-5 h-5 text-green-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          <span class="text-green-300 text-sm">
+            Suite <strong class="font-mono" x-text="savedName"></strong> saved.
+            <a href="/bench" class="underline text-indigo-400 ml-2">Run in Benchmark →</a>
+          </span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+function createSuitePage() {
+  return {
+    suiteName: 'my_suite_v1',
+    suiteDisplayName: 'My Suite v1',
+    targetPersona: '',
+    tests: [],
+    newTest: { id: '', description: '', user: '', tags: '', contains: '', not_contains: '', drift_max_score: '', max_words: '' },
+    yamlText: '',
+    saving: false,
+    errors: [],
+    savedName: '',
+
+    init() { this.rebuildYaml(); },
+
+    addTest() {
+      const assertions = [];
+      if (this.newTest.contains.trim())
+        assertions.push({ contains: this.newTest.contains.split(',').map(s => s.trim()).filter(Boolean) });
+      if (this.newTest.not_contains.trim())
+        assertions.push({ not_contains: this.newTest.not_contains.split(',').map(s => s.trim()).filter(Boolean) });
+      if (this.newTest.drift_max_score !== '')
+        assertions.push({ drift_max_score: parseFloat(this.newTest.drift_max_score) });
+      if (this.newTest.max_words !== '')
+        assertions.push({ max_words: parseInt(this.newTest.max_words) });
+
+      const summaryParts = [];
+      if (this.newTest.contains.trim()) summaryParts.push(`contains: [${this.newTest.contains}]`);
+      if (this.newTest.not_contains.trim()) summaryParts.push(`not_contains: [${this.newTest.not_contains}]`);
+      if (this.newTest.drift_max_score !== '') summaryParts.push(`drift ≤ ${this.newTest.drift_max_score}`);
+      if (this.newTest.max_words !== '') summaryParts.push(`max_words: ${this.newTest.max_words}`);
+
+      this.tests.push({
+        id: this.newTest.id.trim(),
+        description: this.newTest.description.trim() || null,
+        user: this.newTest.user.trim(),
+        tags: this.newTest.tags ? this.newTest.tags.split(',').map(s => s.trim()).filter(Boolean) : [],
+        assertions,
+        assertions_summary: summaryParts,
+      });
+
+      this.newTest = { id: '', description: '', user: '', tags: '', contains: '', not_contains: '', drift_max_score: '', max_words: '' };
+      this.rebuildYaml();
+    },
+
+    removeTest(idx) {
+      this.tests.splice(idx, 1);
+      this.rebuildYaml();
+    },
+
+    rebuildYaml() {
+      const displayName = this.suiteDisplayName.trim() || this.suiteName.trim() || 'my_suite';
+      let y = `name: ${displayName}\nsuite_version: "1.0"\n`;
+      if (this.targetPersona) y += `persona: ${this.targetPersona}\n`;
+      y += `tests:\n`;
+      for (const t of this.tests) {
+        y += `  - id: ${t.id}\n`;
+        if (t.description) y += `    description: "${t.description}"\n`;
+        y += `    user: "${t.user.replace(/"/g, '\\"')}"\n`;
+        if (t.tags && t.tags.length > 0) y += `    tags: [${t.tags.join(', ')}]\n`;
+        if (t.assertions && t.assertions.length > 0) {
+          y += `    assertions:\n`;
+          for (const a of t.assertions) {
+            const entries = Object.entries(a);
+            if (entries.length === 0) continue;
+            const [k, v] = entries[0];
+            if (Array.isArray(v)) {
+              y += `      - ${k}:\n`;
+              for (const item of v) y += `          - "${item}"\n`;
+            } else {
+              y += `      - ${k}: ${v}\n`;
+            }
+          }
+        }
+      }
+      if (this.tests.length === 0) {
+        y += `  # Add tests using the form on the left\n`;
+        y += `  # - id: test_example\n`;
+        y += `  #   user: "Hello, can you help me?"\n`;
+        y += `  #   assertions:\n`;
+        y += `  #     - drift_max_score: 0.3\n`;
+      }
+      this.yamlText = y;
+    },
+
+    async save() {
+      this.saving = true;
+      this.errors = [];
+      this.savedName = '';
+      try {
+        const r = await fetch('/api/suites', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ suite_name: this.suiteName.trim(), yaml_content: this.yamlText })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'Save failed');
+        this.savedName = d.created;
+      } catch(e) {
+        this.errors = [e.message];
+      } finally {
+        this.saving = false;
+      }
+    }
+  }
+}
+</script>
+{% endblock %}

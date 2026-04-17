@@ -34,10 +34,18 @@ Persona OS gives you that layer.
 
 ```bash
 pip install persona-os
-# optional provider extras
+# provider adapters
 pip install "persona-os[openai]"
 pip install "persona-os[anthropic]"
 pip install "persona-os[litellm]"
+# web dashboard
+pip install "persona-os[ui]"
+# ML extractor (sentence-transformers)
+pip install "persona-os[ml]"
+# LSP server for VS Code / Neovim / Emacs
+pip install "persona-os[lsp]"
+# OpenTelemetry bridge
+pip install "persona-os[otel]"
 ```
 
 Requires Python 3.11+.
@@ -189,15 +197,17 @@ Top-level modules:
 | `persona_os.testing`     | YAML behavior tests with declarative assertions |
 | `persona_os.diff`        | Semantic diff between PersonaSpec versions |
 | `persona_os.extraction`  | Transcript → draft persona with confidence + evidence |
-| `persona_os.multi_agent` | Brand core, agent registry, consistency checks |
-| `persona_os.observability`| Tracing, spans, cost calculation |
+| `persona_os.multi_agent` | Brand core, agent registry, router, `MultiAgentRuntime` |
+| `persona_os.observability`| Tracing, spans, cost calculation, OTel bridge |
 | `persona_os.history`     | Persistent run storage (JSONL, SQLite) |
 | `persona_os.lint`        | 8 static checks for persona YAML |
 | `persona_os.migrations`  | Schema version migrations |
 | `persona_os.simulator`   | Policy simulation against historical runs |
 | `persona_os.ab`          | A/B differential testing harness |
 | `persona_os.bench`       | Behavior benchmark suites + scoring |
-| `persona_os.cli`         | Typer CLI |
+| `persona_os.lsp`         | LSP server — inline lint diagnostics in any LSP editor |
+| `persona_os.ui`          | FastAPI web dashboard (inspect, compile, chat, lint, versions) |
+| `persona_os.cli`         | Typer CLI — 30+ commands |
 
 See [`docs/architecture.md`](docs/architecture.md) for more.
 
@@ -229,6 +239,13 @@ See [`docs/architecture.md`](docs/architecture.md) for more.
 | `persona runs show`    | Show details of a specific run |
 | `persona runs query`   | Query runs by persona, session, tags, time range |
 | `persona runs export`  | Export runs as JSONL |
+| `persona ui`           | Start the web dashboard |
+| `persona lsp`          | Start the LSP server (stdio/TCP) |
+| `persona red-team`     | Adversarial probing of persona rules |
+| `persona orchestrate`  | Multi-persona orchestrated chat session |
+| `persona hub push/pull`| Share and download personas |
+| `persona budget check` | CI gate — fail if score / drift thresholds are violated |
+| `persona version tag`  | Tag a persona snapshot |
 
 ---
 
@@ -444,6 +461,38 @@ persona red-team support_agent.yaml --rule never_promise_refund
 
 ---
 
+## Web dashboard
+
+```bash
+persona ui ./personas          # opens http://127.0.0.1:3000/
+persona ui ./personas --port 8080 --host 0.0.0.0
+```
+
+Requires `pip install "persona-os[ui]"`.
+
+Five tabs per persona:
+- **Inspect** — identity, style, rules, modes, state machine
+- **Compile** — select signals + state, preview the compiled system instruction
+- **Chat** — multi-turn conversation with real-time streaming; choose adapter (Mock / Local / OpenAI / Anthropic / LiteLLM), auto-discovers local models
+- **Lint** — inline findings with severity and path
+- **Versions** — tag snapshots, browse history
+
+---
+
+## LSP / VS Code
+
+Install the Python server:
+
+```bash
+pip install "persona-os[lsp]"
+```
+
+Install the VS Code extension from `tooling/vscode-persona-os/` (or build with `vsce package`). It activates on `*.persona.yaml` files and any YAML file starting with `# persona-os`, showing inline lint diagnostics as you type.
+
+Works with any LSP-compatible editor. Neovim / Emacs: point your LSP client at `persona lsp` (stdio) or `persona lsp --tcp --port 2087`.
+
+---
+
 ## Persona hub
 
 Share and reuse personas across teams:
@@ -465,12 +514,20 @@ The hub protocol is a simple REST contract (`GET/PUT /v1/personas/{org}/{name}/{
 
 ## Status
 
-`v1.0` — production-ready. ML extraction, behavior benchmarks, multi-agent routing, plus the full v0.2 production stack (observability, async, history) and v0.3 evolution toolchain (lint, migrate, simulate, A/B, replay). All imports backward-compatible across every release.
+`v1.0` — production-ready.
 
-Current simplifications:
-- The judge scorer expects a small free-form rubric output; a stricter structured-output variant is a future extension.
-- OpenTelemetry bridge is a thin optional extra, not a full integration.
-- LSP/IDE integration is planned but not yet shipped.
+| Release | Highlights |
+|---------|------------|
+| **v1.0** | ML extractor, behavior benchmarks, multi-agent router, LSP server, web dashboard |
+| **v0.3** | Lint, schema migrations, policy simulator, A/B testing, replay |
+| **v0.2** | Observability, async, streaming, persistent history |
+| **v0.1** | Core: spec, compiler, runtime, drift, repair, testing, diff, extraction |
+
+All imports are backward-compatible across every release. The core never hardcodes a provider.
+
+Current known simplifications:
+- The judge drift scorer uses a free-form rubric output; a structured-output variant is a future extension.
+- Hub default registry `https://hub.persona-os.dev` is the protocol reference; hosting is outside OSS scope.
 
 ## License
 

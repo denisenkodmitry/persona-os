@@ -1,0 +1,101 @@
+{
+  "name": "vscode-persona-os",
+  "displayName": "Persona OS",
+  "description": "Language support for Persona OS persona YAML files: syntax highlighting, inline lint diagnostics, and schema validation.",
+  "version": "1.0.0",
+  "publisher": "persona-os",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/persona-os/persona-os"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "persona",
+    "ai",
+    "agent",
+    "yaml",
+    "lint"
+  ],
+  "icon": "images/icon.png",
+  "activationEvents": [
+    "onLanguage:persona-yaml"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "persona-yaml",
+        "aliases": ["Persona YAML", "persona"],
+        "extensions": [],
+        "filenames": [],
+        "filenamePatterns": ["*.persona.yaml", "*.persona.yml"],
+        "firstLine": "^# persona-os",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "persona-yaml",
+        "scopeName": "source.persona.yaml",
+        "path": "./syntaxes/persona.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Persona OS",
+      "properties": {
+        "personaOS.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the Persona OS language server for inline diagnostics."
+        },
+        "personaOS.lsp.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the Python interpreter that has persona-os[lsp] installed. Leave empty to use the workspace Python."
+        },
+        "personaOS.lsp.port": {
+          "type": "number",
+          "default": 0,
+          "description": "TCP port for the LSP server (0 = stdio mode, recommended)."
+        },
+        "personaOS.lint.onType": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run lint on every keystroke. Disable for large files."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "personaOS.restartLSP",
+        "title": "Persona OS: Restart Language Server"
+      },
+      {
+        "command": "personaOS.lintFile",
+        "title": "Persona OS: Lint Current File"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.75.0",
+    "@vscode/vsce": "^2.22.0",
+    "typescript": "^5.3.0"
+  }
+}

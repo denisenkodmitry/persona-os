@@ -11,8 +11,9 @@ jobs:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
       - uses: actions/checkout@v4
@@ -32,8 +33,43 @@ jobs:
       - name: Type check (mypy)
         run: mypy persona_os/ --ignore-missing-imports
 
-      - name: Run tests
-        run: pytest --cov=persona_os --cov-report=term-missing -q
+      - name: Run tests with coverage
+        run: |
+          pytest \
+            --cov=persona_os \
+            --cov-report=term-missing \
+            --cov-report=xml \
+            --cov-fail-under=70 \
+            --cov-config=pyproject.toml \
+            -q
+
+      - name: Upload coverage report
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+
+  lint-only:
+    name: Lint & type-check (fast gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dev tools only
+        run: pip install ruff mypy pydantic typer rich pyyaml
+
+      - name: Ruff
+        run: ruff check persona_os/
+
+      - name: Mypy
+        run: mypy persona_os/ --ignore-missing-imports
 
   examples:
     name: Smoke-test examples

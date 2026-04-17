@@ -66,7 +66,10 @@ def load_benchmark_suite(name: str) -> tuple[BehaviorTestSuite, str]:
     if not path.exists():
         raise FileNotFoundError(f"Benchmark suite not found: {name}")
     raw = yaml.safe_load(path.read_text())
-    version = raw.pop("version", "1.0")
+    # Support both "suite_version" and legacy "version" keys; remove both before validation
+    suite_ver = raw.pop("suite_version", None)
+    legacy_ver = raw.pop("version", None)
+    version = suite_ver or legacy_ver or "1.0"
     suite = BehaviorTestSuite.model_validate(raw)
     return suite, str(version)
 

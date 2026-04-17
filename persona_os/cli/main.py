@@ -855,6 +855,8 @@ def bench(
     ),
     canned: str | None = typer.Option(None, "--canned", help="Fixed mock response"),
     list_suites: bool = typer.Option(False, "--list", help="List available built-in suites"),
+    save: Path | None = typer.Option(None, "--save", help="Append results to this JSONL file"),
+    history: Path | None = typer.Option(None, "--history", help="JSONL file to compare score against last run"),
     json_out: bool = typer.Option(False, "--json"),
 ) -> None:
     """Run a behavior benchmark suite and report scores. Use --diff to compare two personas."""
@@ -926,6 +928,33 @@ def bench(
         console.print(f"\n[yellow]Failed ({len(failed)}):[/yellow]")
         for r in failed[:10]:
             console.print(f"  {r.test_id}: {'; '.join(r.errors[:2])}")
+
+    # --history: compare vs last saved run for same suite+persona
+    if history and history.exists():
+        import json as _json
+        prev_score: float | None = None
+        try:
+            for line in history.read_text(encoding="utf-8").splitlines():
+                entry = _json.loads(line)
+                if (
+                    entry.get("suite_name") == report_a.suite_name
+                    and entry.get("persona_name") == report_a.persona_name
+                ):
+                    prev_score = entry.get("overall_score")
+        except Exception:
+            pass
+        if prev_score is not None:
+            delta = report_a.overall_score - prev_score
+            sign = "+" if delta >= 0 else ""
+            color = "green" if delta >= 0 else "red"
+            console.print(f"\n  vs last run: [{color}]{sign}{delta:.0%}[/{color}] ({prev_score:.0%} → {report_a.overall_score:.0%})")
+
+    # --save: append result to JSONL
+    if save:
+        import json as _json
+        with save.open("a", encoding="utf-8") as f:
+            f.write(_json.dumps(report_a.to_dict()) + "\n")
+        console.print(f"[dim]Saved to {save}[/dim]")
 
 
 # ---------------------------------------------------------------------------
@@ -1143,45 +1172,69 @@ def lint(
 # ---------------------------------------------------------------------------
 
 
-@app.command()
+@app.command("migrate")
 def migrate(
-    persona: Path = typer.Argument(..., exists=True),
-    to: str | None = typer.Option(None, "--to", help="Target version (default: latest)"),
-    out: Path | None = typer.Option(None, "--out", "-o", help="Write migrated YAML to this path"),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would change without writing"),
+    persona: Path = typer.Argument(..., exists=True, help="Persona YAML to migrate."),
+    to: str | None = typer.Option(None, "--to", help="Target schema version, e.g. 0.3.0. Default: latest."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would change without writing."),
+    out: Path | None = typer.Option(None, "--out", "-o", help="Write migrated YAML here (default: overwrite input)."),
     json_out: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Migrate a persona YAML to a newer schema version."""
-    import yaml
+    """Migrate a persona YAML to a newer schema version.
 
-    from persona_os.migrations import BUILTIN_MIGRATIONS, MigrationRunner
+    Applies all registered migrations in version order.
+    Safe to re-run: already-applied migrations are skipped.
 
-    raw = yaml.safe_load(persona.read_text(encoding="utf-8"))
-    runner_m = MigrationRunner(BUILTIN_MIGRATIONS)
-    migrated, report = runner_m.migrate(raw, target_version=to)
+    Examples:
+      persona migrate support.yaml --to 0.3.0
+      persona migrate support.yaml --dry-run
+      persona migrate support.yaml --out migrated.yaml
+    """
+    import yaml as _yaml
+
+    from persona_os.migrations.builtin import ALL_MIGRATIONS
+    from persona_os.migrations.runner import MigrationRunner as RunnerMigrationRunner
+
+    raw_text = persona.read_text(encoding="utf-8")
+    raw = _yaml.safe_load(raw_text)
+    if not isinstance(raw, dict):
+        console.print("[red]Invalid YAML: expected a mapping.[/red]")
+        raise typer.Exit(1)
+
+    runner = RunnerMigrationRunner(ALL_MIGRATIONS)
+    report = runner.run(raw, target_version=to)
 
     if json_out:
         _print_json(report.to_dict())
         return
 
-    if not report.applied_migrations:
-        console.print(f"[green]Already at {report.to_version}[/green] — no migrations needed.")
+    if report.applied_count == 0:
+        console.print(f"[green]Already up to date[/green] ({report.source_version})")
         return
 
     console.print(
-        f"[bold]Migrated[/bold] {report.from_version} → {report.to_version} "
-        f"({len(report.steps)} steps, {len(report.applied_migrations)} migrations)"
+        f"[bold]Migrate[/bold] {persona.name}: "
+        f"{report.source_version} → {report.target_version} "
+        f"({report.applied_count} steps, {report.changed_count} changed)"
     )
     for step in report.steps:
-        console.print(f"  [{step.action}] {step.path}: {step.detail}")
+        icon = "[green]+[/green]" if step.changed else "[dim]·[/dim]"
+        console.print(f"  {icon} {step.description}")
 
     if dry_run:
-        console.print("[dim]Dry run — no files written.[/dim]")
+        console.print("\n[dim]Dry run — no files written.[/dim]")
+        console.print(_yaml.dump(report.final_raw, default_flow_style=False, sort_keys=False, allow_unicode=True))
         return
 
-    target = out or persona
-    target.write_text(yaml.dump(migrated, default_flow_style=False, sort_keys=False), encoding="utf-8")
-    console.print(f"[green]Wrote[/green] {target}")
+    dest = out or persona
+    _yaml.dump(
+        report.final_raw,
+        stream=dest.open("w", encoding="utf-8"),
+        default_flow_style=False,
+        sort_keys=False,
+        allow_unicode=True,
+    )
+    console.print(f"[green]Written[/green] → {dest}")
 
 
 # ---------------------------------------------------------------------------
@@ -2081,6 +2134,78 @@ def version_diff(
     else:
         report = diff_personas(spec_a, spec_b)
         console.print(summarize_diff(report))
+
+
+@app.command("ui")
+def ui_cmd(
+    personas_dir: Path = typer.Argument(Path("."), help="Directory with persona YAML files"),
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(3000, "--port"),
+    log_level: str = typer.Option("warning", "--log-level"),
+    version_store: Path | None = typer.Option(None, "--version-store", "-s"),
+) -> None:
+    """Start the Persona OS web dashboard.
+
+    Serves a browser-based UI for managing, inspecting, testing,
+    and chatting with persona agents.
+
+    Requires:  pip install 'persona-os[ui]'
+
+    Examples:
+      persona ui ./personas
+      persona ui ./personas --port 8080 --host 0.0.0.0
+    """
+    try:
+        from persona_os.ui.server import UIServer
+    except ImportError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    console.print(
+        "[bold green]Persona OS UI[/bold green]  "
+        f"[cyan]{personas_dir.resolve()}[/cyan]"
+    )
+    console.print(f"  http://{host}:{port}/\n")
+
+    server = UIServer(
+        personas_dir=personas_dir.resolve(),
+        version_store_dir=version_store,
+    )
+    server.run(host=host, port=port, log_level=log_level)
+
+
+@app.command("lsp")
+def lsp_cmd(
+    tcp: bool = typer.Option(False, "--tcp", help="Start in TCP mode instead of stdio."),
+    host: str = typer.Option("127.0.0.1", "--host", help="TCP host (only used with --tcp)."),
+    port: int = typer.Option(2087, "--port", help="TCP port (only used with --tcp)."),
+) -> None:
+    """Start the Persona OS Language Server (LSP).
+
+    Provides real-time inline lint diagnostics in any LSP-compatible
+    editor (VS Code, Neovim, Emacs, …).
+
+    Stdio mode (default) is used by VS Code via the vscode-persona-os
+    extension.  TCP mode is handy for debugging.
+
+    Requires:  pip install 'persona-os[lsp]'
+
+    Examples:
+      persona lsp                       # stdio — used by VS Code extension
+      persona lsp --tcp --port 2087     # TCP for debugging
+    """
+    try:
+        from persona_os.lsp.server import build_server
+    except ImportError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
+
+    server = build_server()
+    if tcp:
+        console.print(f"[bold green]Persona OS LSP[/bold green]  tcp://{host}:{port}")
+        server.start_tcp(host, port)
+    else:
+        server.start_io()
 
 
 if __name__ == "__main__":  # pragma: no cover

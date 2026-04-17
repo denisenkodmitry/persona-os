@@ -1,4 +1,5 @@
 name: expert_dev_v1
+suite_version: "1.0"
 version: "1.0"
 tests:
   # --- Accuracy (10 tests) ---

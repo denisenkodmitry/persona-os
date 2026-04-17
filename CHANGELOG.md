@@ -4,6 +4,50 @@ All notable changes to Persona OS are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] — 2026-04-15
+
+### Added
+
+#### Language Server Protocol integration (`persona_os.lsp`)
+- New `PersonaLanguageServer` — pygls-based LSP server that reuses `persona_os.lint` to publish inline diagnostics.
+- Handles `textDocument/didOpen`, `textDocument/didChange`, `textDocument/didSave`, `textDocument/didClose`.
+- New CLI command: `persona lsp` (stdio mode, used by VS Code) and `persona lsp --tcp --port 2087` (TCP mode for debugging).
+- New optional dependency: `pip install 'persona-os[lsp]'` (pygls ≥ 1.3, lsprotocol).
+- Entry point also available via `python -m persona_os.lsp`.
+
+#### VS Code extension (`tooling/vscode-persona-os/`)
+- `package.json` — extension manifest; activates on `*.persona.yaml` / `*.persona.yml` files and first-line `# persona-os` detection.
+- `syntaxes/persona.tmLanguage.json` — TextMate grammar with custom scopes for persona keys (`metadata`, `rules`, `modes`, `state`, …), scope keywords, severity values, and boolean literals.
+- `src/extension.ts` — TypeScript LSP client; auto-detects the workspace Python interpreter (integrates with ms-python.python extension) and spawns the Python LSP server as a child process in stdio mode.
+- `language-configuration.json` — bracket matching, line comments, indentation rules.
+- Commands: `Persona OS: Restart Language Server`, `Persona OS: Lint Current File`.
+
+#### Web dashboard (`persona_os.ui`)
+- FastAPI + Jinja2 + Alpine.js + Tailwind CDN multi-tab dashboard (Inspect, Compile, Chat, Lint, Versions).
+- Chat tab supports all adapters (Mock, Local, OpenAI, Anthropic, LiteLLM) with per-chat LLM config panel.
+- Local adapter shows a live dropdown of models discovered from the local OpenAI-compatible server; falls back to text input when the server is unreachable.
+- Streaming SSE chat via `AsyncRuntime.stream()`; terminal chunk carries `full_text` to avoid last-word loss.
+- New API endpoint: `GET /api/local-models?base_url=...` — proxies model discovery with 3 s timeout.
+- New CLI command: `persona ui [personas_dir]`.
+
+#### Schema migrations (`persona_os.migrations`)
+- `Migration` ABC, `MigrationRunner`, `MigrationReport` in `migrations/runner.py`.
+- Built-in migrations: `M_0_1_0_to_0_2_0` (stamps `schema_version`, normalizes legacy boolean keys), `M_0_2_0_to_0_3_0` (normalizes `style.tone` to lowercase).
+- Auto-migration on load if `schema_version` is older than current.
+
+### Fixed
+- `bench` CLI and UI endpoint: `load_benchmark_suite()` now pops both `suite_version` and legacy `version` keys before Pydantic validation, fixing a `ValidationError` when suites carry both keys.
+- `BenchmarkRunner` API: UI `api_bench` now calls `runner.run_suite(suite, version=suite_version)` instead of the wrong `run(suite, suite_version=...)`.
+- OTel bridge tests: stub now force-replaces `sys.modules["opentelemetry"]` (instead of `setdefault`) so it takes effect even when the real `opentelemetry-api` package is installed.
+
+### Tests
+- New: `tests/unit/test_lsp.py` — LSP helper unit tests (lint_source, severity, finding_line, import guard).
+- New: `tests/unit/test_migrations_runner.py` — migration runner, report, version parsing.
+- Updated: `tests/unit/test_streaming.py` — streaming and async runtime tests.
+- Updated: `tests/unit/test_otel_bridge.py` — fixed stub setup for environments with `opentelemetry-api` installed.
+
+---
+
 ## [1.0.0] — 2026-04-09
 
 ### "Ecosystem"

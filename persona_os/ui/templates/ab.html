@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% block title %}A/B Test — Persona OS{% endblock %}
+{% block nav_ab %}bg-gray-700 text-gray-100{% endblock %}
+{% block page_title %}A/B Test{% endblock %}
+
+{% block content %}
+<div x-data="{ ...llmConfig(), ...abPage() }" x-init="init()">
+
+  <!-- LLM Config -->
+  {% include "_llm_panel.html" %}
+
+  <!-- Controls -->
+  <div class="bg-gray-900 rounded-lg border border-gray-700 p-6 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- Persona A -->
+      <div>
+        <label class="text-xs text-gray-500 font-medium uppercase tracking-wide block mb-1">Persona A</label>
+        <select x-model="personaA"
+                class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">— select persona —</option>
+          {% for p in personas %}
+          <option value="{{ p }}">{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Persona B -->
+      <div>
+        <label class="text-xs text-gray-500 font-medium uppercase tracking-wide block mb-1">Persona B</label>
+        <select x-model="personaB"
+                class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">— select persona —</option>
+          {% for p in personas %}
+          <option value="{{ p }}">{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Test messages -->
+      <div class="lg:col-span-2">
+        <label class="text-xs text-gray-500 font-medium uppercase tracking-wide block mb-1">
+          Test Messages <span class="text-gray-600 normal-case font-normal">(one per line)</span>
+        </label>
+        <textarea x-model="corpusText"
+                  rows="5"
+                  placeholder="Hello, can you help me?&#10;I need a refund please.&#10;What is your return policy?"
+                  class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono resize-y"></textarea>
+      </div>
+
+      <!-- Optional canned responses -->
+      <div class="lg:col-span-2">
+        <label class="text-xs text-gray-500 font-medium uppercase tracking-wide block mb-1">
+          Canned Responses <span class="text-gray-600 normal-case font-normal">(optional — one per line, cycles through corpus)</span>
+        </label>
+        <textarea x-model="cannedText"
+                  rows="2"
+                  placeholder="I understand your concern and will help you today."
+                  class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono resize-y"></textarea>
+      </div>
+
+    </div>
+
+    <div class="mt-4 flex items-center gap-3">
+      <button @click="run()"
+              :disabled="running || !personaA || !personaB || !corpusText.trim()"
+              class="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-medium rounded-lg transition-colors">
+        <span x-show="!running">Run A/B Test</span>
+        <span x-show="running" x-cloak>Running…</span>
+      </button>
+      <span x-show="running" x-cloak class="text-sm text-gray-500">
+        Running <span x-text="corpusLines"></span> message(s) on both personas…
+      </span>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div x-show="error" x-cloak
+       class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400 mb-6"
+       x-text="error"></div>
+
+  <!-- Results -->
+  <div x-show="report" x-cloak>
+
+    <!-- Aggregate stats -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+        <div class="text-2xl font-bold text-gray-100" x-text="report?.total_inputs ?? 0"></div>
+        <div class="text-xs text-gray-500 mt-1">Messages Tested</div>
+      </div>
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+        <div class="text-2xl font-bold"
+             :class="(report?.avg_score_delta ?? 0) > 0.05 ? 'text-red-400' : (report?.avg_score_delta ?? 0) < -0.05 ? 'text-green-400' : 'text-gray-100'"
+             x-text="((report?.avg_score_delta ?? 0) >= 0 ? '+' : '') + (report?.avg_score_delta ?? 0).toFixed(3)"></div>
+        <div class="text-xs text-gray-500 mt-1">Avg Drift Δ (B−A)</div>
+      </div>
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+        <div class="text-2xl font-bold text-gray-100"
+             x-text="((report?.avg_word_delta ?? 0) >= 0 ? '+' : '') + (report?.avg_word_delta ?? 0).toFixed(1)"></div>
+        <div class="text-xs text-gray-500 mt-1">Avg Word Δ (B−A)</div>
+      </div>
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+        <div class="text-2xl font-bold text-gray-100"
+             x-text="`${report?.b_flagged_more ?? 0}↑ / ${report?.a_flagged_more ?? 0}↓`"></div>
+        <div class="text-xs text-gray-500 mt-1">B more / A more drift</div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="flex gap-4 mb-4 text-sm">
+      <div class="flex items-center gap-2">
+        <span class="w-3 h-3 rounded-full bg-indigo-500 inline-block"></span>
+        <span class="text-gray-300">A: <span class="font-medium text-indigo-300" x-text="report?.spec_a_name"></span>
+          <span class="text-gray-500 text-xs ml-1" x-text="'v' + report?.spec_a_version"></span></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-3 h-3 rounded-full bg-purple-500 inline-block"></span>
+        <span class="text-gray-300">B: <span class="font-medium text-purple-300" x-text="report?.spec_b_name"></span>
+          <span class="text-gray-500 text-xs ml-1" x-text="'v' + report?.spec_b_version"></span></span>
+      </div>
+    </div>
+
+    <!-- Per-message expandable rows -->
+    <div class="space-y-2">
+      <template x-for="(d, idx) in (report?.deltas ?? [])" :key="idx">
+        <div class="bg-gray-900 rounded-lg border border-gray-700">
+
+          <!-- Summary row -->
+          <button class="w-full flex items-center gap-3 px-4 py-3 text-left"
+                  @click="toggle(idx)">
+            <span class="text-xs text-gray-600 w-5 flex-shrink-0" x-text="idx + 1"></span>
+
+            <div class="flex-1 min-w-0">
+              <p class="text-sm text-gray-200 truncate" x-text="d.user_message"></p>
+            </div>
+
+            <!-- Drift comparison badges -->
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <span class="text-xs font-mono text-indigo-400" x-text="`A: ${d.score_a.toFixed(3)}`"></span>
+              <span class="text-xs text-gray-600">→</span>
+              <span class="text-xs font-mono text-purple-400" x-text="`B: ${d.score_b.toFixed(3)}`"></span>
+              <span class="text-xs font-mono px-1.5 py-0.5 rounded"
+                    :class="d.score_delta > 0.05 ? 'bg-red-900/40 text-red-400' : d.score_delta < -0.05 ? 'bg-green-900/40 text-green-400' : 'bg-gray-800 text-gray-400'"
+                    x-text="(d.score_delta >= 0 ? '+' : '') + d.score_delta.toFixed(3)"></span>
+            </div>
+
+            <!-- Word delta -->
+            <span class="text-xs text-gray-500 flex-shrink-0 hidden sm:inline"
+                  x-text="`words: ${d.word_count_a}→${d.word_count_b}`"></span>
+
+            <!-- Chevron -->
+            <svg class="w-4 h-4 text-gray-600 flex-shrink-0 transition-transform"
+                 :class="expanded[idx] ? 'rotate-180' : ''"
+                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <!-- Expanded: side-by-side responses -->
+          <div x-show="expanded[idx]" x-cloak
+               class="border-t border-gray-700 px-4 py-4">
+
+            <!-- Full user message -->
+            <div class="mb-3">
+              <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">User message</div>
+              <p class="text-sm text-gray-200 bg-gray-800/60 rounded-lg px-3 py-2"
+                 x-text="d.user_message"></p>
+            </div>
+
+            <!-- Side-by-side responses -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+
+              <!-- Response A -->
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                  <span class="text-xs font-semibold text-indigo-400 uppercase tracking-wider"
+                        x-text="report?.spec_a_name + ' (A)'"></span>
+                  <span class="ml-auto text-xs font-mono"
+                        :class="d.score_a > 0.3 ? 'text-red-400' : 'text-green-400'"
+                        x-text="`drift ${d.score_a.toFixed(3)}`"></span>
+                  <span class="text-xs text-gray-600" x-text="`${d.word_count_a}w`"></span>
+                </div>
+                <div class="bg-indigo-900/10 border border-indigo-800/30 rounded-lg px-3 py-2 text-sm text-gray-200 whitespace-pre-wrap min-h-[4rem]"
+                     x-text="d.response_a || '(no response)'"></div>
+              </div>
+
+              <!-- Response B -->
+              <div>
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+                  <span class="text-xs font-semibold text-purple-400 uppercase tracking-wider"
+                        x-text="report?.spec_b_name + ' (B)'"></span>
+                  <span class="ml-auto text-xs font-mono"
+                        :class="d.score_b > 0.3 ? 'text-red-400' : 'text-green-400'"
+                        x-text="`drift ${d.score_b.toFixed(3)}`"></span>
+                  <span class="text-xs text-gray-600" x-text="`${d.word_count_b}w`"></span>
+                </div>
+                <div class="bg-purple-900/10 border border-purple-800/30 rounded-lg px-3 py-2 text-sm text-gray-200 whitespace-pre-wrap min-h-[4rem]"
+                     x-text="d.response_b || '(no response)'"></div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+  </div>
+
+  <!-- Empty state -->
+  <div x-show="!report && !running && !error" class="text-center py-16 text-gray-600">
+    <svg class="w-12 h-12 mx-auto mb-3 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+        d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+    </svg>
+    <p class="text-sm">Select two personas, enter test messages, and click Run.</p>
+  </div>
+
+</div>
+
+<script>
+function abPage() {
+  return {
+    personaA: '',
+    personaB: '',
+    corpusText: '',
+    cannedText: '',
+    running: false,
+    report: null,
+    error: null,
+    expanded: {},
+
+    get corpusLines() {
+      return this.corpusText.split('\n').filter(l => l.trim()).length;
+    },
+
+    init() {},
+
+    toggle(idx) {
+      this.expanded = { ...this.expanded, [idx]: !this.expanded[idx] };
+    },
+
+    async run() {
+      const corpus = this.corpusText.split('\n').map(l => l.trim()).filter(Boolean);
+      const canned = this.cannedText.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!corpus.length) return;
+      this.running = true;
+      this.error = null;
+      this.report = null;
+      this.expanded = {};
+      try {
+        const r = await fetch('/api/ab', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            persona_a: this.personaA,
+            persona_b: this.personaB,
+            corpus,
+            canned_responses: canned,
+            ...this._llmPayload(),
+          })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'A/B test failed');
+        this.report = d;
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.running = false;
+      }
+    }
+  }
+}
+</script>
+{% endblock %}

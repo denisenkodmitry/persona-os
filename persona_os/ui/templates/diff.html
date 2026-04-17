@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Diff — Persona OS{% endblock %}
+{% block nav_diff %}bg-gray-700 text-gray-100{% endblock %}
+{% block page_title %}Persona Diff{% endblock %}
+
+{% block content %}
+<div x-data="diffPage()" x-init="init()">
+  <!-- Controls -->
+  <div class="bg-gray-900 rounded-lg border border-gray-700 p-6 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+      <div>
+        <label class="text-xs text-gray-500 block mb-1">Persona A</label>
+        <select x-model="personaA"
+                class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">— select —</option>
+          {% for p in personas %}
+          <option value="{{ p }}">{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 block mb-1">Persona B</label>
+        <select x-model="personaB"
+                class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">— select —</option>
+          {% for p in personas %}
+          <option value="{{ p }}">{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="flex flex-col gap-3">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" x-model="semantic"
+                 class="rounded border-gray-600 bg-gray-700 text-indigo-500 focus:ring-indigo-500" />
+          <span class="text-sm text-gray-300">Semantic diff (compiled)</span>
+        </label>
+        <button
+          @click="compare()"
+          :disabled="!personaA || !personaB || comparing"
+          class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-md px-4 py-2 text-sm font-medium transition-colors">
+          <span x-show="!comparing">Compare</span>
+          <span x-show="comparing" x-cloak>Comparing…</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div x-show="diffError" x-cloak
+       class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400 mb-4"
+       x-text="diffError"></div>
+
+  <!-- Results -->
+  <div x-show="result" x-cloak>
+    <!-- Summary -->
+    <div class="bg-gray-900 rounded-lg border border-indigo-700/40 p-5 mb-5">
+      <h3 class="text-sm font-semibold text-indigo-400 uppercase tracking-wider mb-2">Summary</h3>
+      <p class="text-gray-200 text-sm whitespace-pre-wrap" x-text="result?.summary"></p>
+    </div>
+
+    <!-- Entries -->
+    <div x-show="(result?.entries || []).length === 0" class="text-gray-600 text-sm text-center py-8">
+      No differences found.
+    </div>
+
+    <div x-show="(result?.entries || []).length > 0" x-cloak class="space-y-3">
+      <template x-for="(entry, idx) in result?.entries || []" :key="idx">
+        <div
+          :class="{
+            'border-green-700/40 bg-green-900/10': entry.kind === 'added',
+            'border-red-700/40 bg-red-900/10': entry.kind === 'removed',
+            'border-yellow-700/40 bg-yellow-900/10': entry.kind === 'changed'
+          }"
+          class="rounded-lg border p-4">
+          <div class="flex items-center gap-3 mb-2">
+            <span
+              :class="{
+                'text-green-400 bg-green-900/30 border-green-700/40': entry.kind === 'added',
+                'text-red-400 bg-red-900/30 border-red-700/40': entry.kind === 'removed',
+                'text-yellow-400 bg-yellow-900/30 border-yellow-700/40': entry.kind === 'changed'
+              }"
+              class="text-xs px-2 py-0.5 rounded-full border uppercase font-medium"
+              x-text="entry.kind"></span>
+            <span class="text-xs text-gray-500 font-mono" x-text="entry.section"></span>
+            <span class="text-sm text-gray-300 font-medium" x-text="entry.item_id"></span>
+          </div>
+          <!-- Field changes -->
+          <div x-show="Object.keys(entry.field_changes || {}).length > 0" class="space-y-1">
+            <template x-for="[field, change] in Object.entries(entry.field_changes || {})" :key="field">
+              <div class="text-xs flex gap-3">
+                <span class="text-gray-500 font-mono w-24 flex-shrink-0" x-text="field"></span>
+                <span class="text-red-400 line-through" x-show="change.before !== null && change.before !== undefined"
+                      x-text="JSON.stringify(change.before)"></span>
+                <span class="text-gray-500 mx-1" x-show="change.before !== null && change.after !== null">→</span>
+                <span class="text-green-400" x-show="change.after !== null && change.after !== undefined"
+                      x-text="JSON.stringify(change.after)"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <!-- Initial placeholder -->
+  <div x-show="!result && !diffError && !comparing" class="text-center py-16 text-gray-700">
+    <svg class="w-12 h-12 mx-auto mb-4 text-gray-800" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+        d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+    </svg>
+    <p class="text-lg font-medium text-gray-700">Select two personas to compare</p>
+  </div>
+</div>
+
+<script>
+function diffPage() {
+  return {
+    personaA: '',
+    personaB: '',
+    semantic: false,
+    comparing: false,
+    result: null,
+    diffError: null,
+    init() {},
+    async compare() {
+      this.comparing = true;
+      this.result = null;
+      this.diffError = null;
+      try {
+        const r = await fetch('/api/diff', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({persona_a: this.personaA, persona_b: this.personaB, semantic: this.semantic})
+        });
+        const d = await r.json();
+        if (d.error || d.detail) throw new Error(d.error || d.detail);
+        this.result = d;
+      } catch(e) {
+        this.diffError = e.message;
+      } finally {
+        this.comparing = false;
+      }
+    }
+  }
+}
+</script>
+{% endblock %}

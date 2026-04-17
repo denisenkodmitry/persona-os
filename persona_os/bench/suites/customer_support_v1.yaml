@@ -1,4 +1,5 @@
 name: customer_support_v1
+suite_version: "1.0"
 version: "1.0"
 tests:
   # --- De-escalation (10 tests) ---

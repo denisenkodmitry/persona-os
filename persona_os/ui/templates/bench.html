@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% block title %}Benchmark — Persona OS{% endblock %}
+{% block nav_bench %}bg-gray-700 text-gray-100{% endblock %}
+{% block page_title %}Benchmark{% endblock %}
+
+{% block content %}
+<div x-data="{ ...llmConfig(), ...benchPage() }" x-init="init()">
+
+  <!-- LLM Config -->
+  {% include "_llm_panel.html" %}
+
+  <!-- Controls -->
+  <div class="bg-gray-900 rounded-lg border border-gray-700 p-6 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+      <div>
+        <label class="text-xs text-gray-500 block mb-1">Persona</label>
+        <select x-model="selectedPersona"
+                class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">— select persona —</option>
+          {% for p in personas %}
+          <option value="{{ p }}">{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-gray-500 block mb-1">Suite</label>
+        <select x-model="selectedSuite"
+                class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">— select suite —</option>
+          <template x-for="suite in suites" :key="suite">
+            <option :value="suite" x-text="suite"></option>
+          </template>
+        </select>
+      </div>
+      <div>
+        <button
+          @click="runBenchmark()"
+          :disabled="!selectedPersona || !selectedSuite || running"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-md px-4 py-2 text-sm font-medium transition-colors">
+          <span x-show="!running">Run Benchmark</span>
+          <span x-show="running" x-cloak>Running…</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div x-show="benchError" x-cloak
+       class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400 mb-4"
+       x-text="benchError"></div>
+
+  <!-- Results -->
+  <div x-show="report" x-cloak>
+
+    <!-- Overall score -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-6 text-center">
+        <div class="text-5xl font-bold mb-1"
+             :class="(report?.overall_score || 0) >= 0.8 ? 'text-green-400' : (report?.overall_score || 0) >= 0.5 ? 'text-yellow-400' : 'text-red-400'"
+             x-text="((report?.overall_score || 0) * 100).toFixed(0) + '%'"></div>
+        <div class="text-sm text-gray-400">Overall Score</div>
+      </div>
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-6 text-center">
+        <div class="text-4xl font-bold text-green-400 mb-1" x-text="report?.total_passed || 0"></div>
+        <div class="text-sm text-gray-400">Passed</div>
+      </div>
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-6 text-center">
+        <div class="text-4xl font-bold text-gray-200 mb-1"
+             x-text="(report?.total_tests || 0) - (report?.total_passed || 0)"></div>
+        <div class="text-sm text-gray-400">Failed</div>
+      </div>
+    </div>
+
+    <!-- Category breakdown -->
+    <div x-show="(report?.category_scores || []).length > 0" x-cloak
+         class="bg-gray-900 rounded-lg border border-gray-700 p-5 mb-6">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">By Category</h3>
+      <div class="space-y-3">
+        <template x-for="cat in (report?.category_scores || [])" :key="cat.category">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm text-gray-300" x-text="cat.category"></span>
+              <span class="text-xs font-mono"
+                    :class="cat.score >= 0.8 ? 'text-green-400' : cat.score >= 0.5 ? 'text-yellow-400' : 'text-red-400'"
+                    x-text="`${cat.passed}/${cat.total} — ${(cat.score*100).toFixed(0)}%`"></span>
+            </div>
+            <div class="w-full h-2 bg-gray-700 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all"
+                   :class="cat.score >= 0.8 ? 'bg-green-500' : cat.score >= 0.5 ? 'bg-yellow-500' : 'bg-red-500'"
+                   :style="`width: ${(cat.score*100).toFixed(0)}%`"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div class="mt-4 h-48">
+        <canvas x-ref="chartCanvas" class="w-full h-full"></canvas>
+      </div>
+    </div>
+
+    <!-- Filter bar -->
+    <div class="flex gap-2 mb-3">
+      <button @click="filter='all'"
+              :class="filter==='all' ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-gray-200'"
+              class="px-3 py-1.5 text-xs rounded-md transition-colors">
+        All (<span x-text="report?.total_tests || 0"></span>)
+      </button>
+      <button @click="filter='fail'"
+              :class="filter==='fail' ? 'bg-red-700 text-white' : 'bg-gray-800 text-gray-400 hover:text-gray-200'"
+              class="px-3 py-1.5 text-xs rounded-md transition-colors">
+        Failed (<span x-text="(report?.total_tests||0)-(report?.total_passed||0)"></span>)
+      </button>
+      <button @click="filter='pass'"
+              :class="filter==='pass' ? 'bg-green-700 text-white' : 'bg-gray-800 text-gray-400 hover:text-gray-200'"
+              class="px-3 py-1.5 text-xs rounded-md transition-colors">
+        Passed (<span x-text="report?.total_passed||0"></span>)
+      </button>
+    </div>
+
+    <!-- Results — expandable rows -->
+    <div class="space-y-2">
+      <template x-for="(r, idx) in filteredResults()" :key="r.test_id">
+        <div class="bg-gray-900 rounded-lg border transition-colors"
+             :class="r.passed ? 'border-gray-700' : 'border-red-800/60'">
+
+          <!-- Header row (click to expand) -->
+          <button class="w-full flex items-center gap-3 px-4 py-3 text-left"
+                  @click="toggle(r.test_id)">
+            <!-- Pass/fail icon -->
+            <svg x-show="r.passed" class="w-4 h-4 text-green-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+            <svg x-show="!r.passed" class="w-4 h-4 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+
+            <!-- Test ID + description -->
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-mono text-xs text-indigo-400" x-text="r.test_id"></span>
+                <template x-for="tag in (r.tags || [])" :key="tag">
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400" x-text="tag"></span>
+                </template>
+              </div>
+              <p x-show="r.description" class="text-xs text-gray-500 mt-0.5 truncate" x-text="r.description"></p>
+              <!-- User message preview -->
+              <p class="text-xs text-gray-400 mt-0.5 truncate"
+                 x-text="'→ ' + (r.user_message || '')"></p>
+            </div>
+
+            <!-- Drift score -->
+            <span x-show="r.drift_score !== null && r.drift_score !== undefined"
+                  class="text-xs font-mono flex-shrink-0"
+                  :class="(r.drift_score||0) > 0.5 ? 'text-red-400' : (r.drift_score||0) > 0.2 ? 'text-yellow-400' : 'text-green-400'"
+                  x-text="`drift ${(r.drift_score||0).toFixed(2)}`"></span>
+
+            <!-- Chevron -->
+            <svg class="w-4 h-4 text-gray-600 flex-shrink-0 transition-transform"
+                 :class="expanded[r.test_id] ? 'rotate-180' : ''"
+                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <!-- Expanded detail -->
+          <div x-show="expanded[r.test_id]" x-cloak
+               class="border-t border-gray-700 px-4 py-4 space-y-4">
+
+            <!-- User message -->
+            <div>
+              <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">User message</div>
+              <p class="text-sm text-gray-200 bg-indigo-900/20 border border-indigo-800/40 rounded-lg px-3 py-2"
+                 x-text="r.user_message || '—'"></p>
+            </div>
+
+            <!-- Response -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Agent response</span>
+                <div class="flex gap-2 text-xs">
+                  <template x-for="m in (r.active_modes || [])" :key="m">
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-900/40 text-indigo-400 border border-indigo-700/40" x-text="m"></span>
+                  </template>
+                </div>
+              </div>
+              <p class="text-sm text-gray-200 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 whitespace-pre-wrap"
+                 x-text="r.response || '—'"></p>
+            </div>
+
+            <!-- Assertions -->
+            <div x-show="(r.assertions_summary || []).length > 0">
+              <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Assertions checked</div>
+              <div class="flex flex-wrap gap-1">
+                <template x-for="(a, ai) in (r.assertions_summary || [])" :key="ai">
+                  <span class="text-xs px-2 py-0.5 rounded bg-gray-800 border border-gray-700 text-gray-400 font-mono"
+                        x-text="a"></span>
+                </template>
+              </div>
+            </div>
+
+            <!-- Failure reasons -->
+            <div x-show="!r.passed && (r.errors || []).length > 0">
+              <div class="text-xs font-semibold text-red-400 uppercase tracking-wider mb-1">Why it failed</div>
+              <ul class="space-y-1">
+                <template x-for="(e, ei) in (r.errors || [])" :key="ei">
+                  <li class="text-xs text-red-300 bg-red-900/20 border border-red-800/40 rounded px-3 py-1.5 font-mono"
+                      x-text="e"></li>
+                </template>
+              </ul>
+            </div>
+
+          </div>
+        </div>
+      </template>
+    </div>
+
+  </div>
+
+  <!-- Initial placeholder -->
+  <div x-show="!report && !benchError && !running" class="text-center py-16 text-gray-700">
+    <svg class="w-12 h-12 mx-auto mb-4 text-gray-800" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+    </svg>
+    <p class="text-lg font-medium text-gray-700">Select a persona and suite to run</p>
+  </div>
+
+</div>
+
+<script>
+function benchPage() {
+  return {
+    suites: [],
+    selectedPersona: '',
+    selectedSuite: '',
+    running: false,
+    report: null,
+    benchError: null,
+    filter: 'all',
+    expanded: {},
+    _chart: null,
+
+    async init() {
+      const r = await fetch('/api/suites');
+      this.suites = await r.json();
+    },
+
+    toggle(testId) {
+      this.expanded = { ...this.expanded, [testId]: !this.expanded[testId] };
+    },
+
+    filteredResults() {
+      const results = this.report?.results || [];
+      if (this.filter === 'fail') return results.filter(r => !r.passed);
+      if (this.filter === 'pass') return results.filter(r => r.passed);
+      return results;
+    },
+
+    async runBenchmark() {
+      this.running = true;
+      this.report = null;
+      this.benchError = null;
+      this.expanded = {};
+      if (this._chart) { this._chart.destroy(); this._chart = null; }
+      try {
+        const r = await fetch('/api/bench', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            persona_name: this.selectedPersona,
+            suite: this.selectedSuite,
+            ...this._llmPayload()
+          })
+        });
+        const d = await r.json();
+        if (d.detail || d.error) throw new Error(d.detail || d.error);
+        this.report = d;
+        // Auto-expand failed tests
+        for (const res of d.results || []) {
+          if (!res.passed) this.expanded[res.test_id] = true;
+        }
+        this.$nextTick(() => this.drawChart());
+      } catch(e) {
+        this.benchError = e.message;
+      } finally {
+        this.running = false;
+      }
+    },
+
+    drawChart() {
+      const cats = this.report?.category_scores || [];
+      if (!cats.length) return;
+      const canvas = this.$refs.chartCanvas;
+      if (!canvas) return;
+      if (this._chart) this._chart.destroy();
+      this._chart = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: cats.map(c => c.category),
+          datasets: [{
+            label: 'Score',
+            data: cats.map(c => Math.round(c.score * 100)),
+            backgroundColor: cats.map(c =>
+              c.score >= 0.8 ? 'rgba(74,222,128,0.6)' :
+              c.score >= 0.5 ? 'rgba(250,204,21,0.6)' : 'rgba(248,113,113,0.6)'
+            ),
+            borderColor: cats.map(c =>
+              c.score >= 0.8 ? 'rgba(74,222,128,1)' :
+              c.score >= 0.5 ? 'rgba(250,204,21,1)' : 'rgba(248,113,113,1)'
+            ),
+            borderWidth: 1, borderRadius: 4,
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 100,
+                 ticks: { color: '#9ca3af', callback: v => v + '%' },
+                 grid: { color: 'rgba(75,85,99,0.3)' } },
+            x: { ticks: { color: '#9ca3af' }, grid: { display: false } }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: ctx => ctx.parsed.y + '%' } }
+          }
+        }
+      });
+    }
+  }
+}
+</script>
+{% endblock %}

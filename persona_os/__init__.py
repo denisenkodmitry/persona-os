@@ -50,7 +50,7 @@ from persona_os.utils.signals import (
     infer_signals,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 __all__ = [
     "ALL_RULES",

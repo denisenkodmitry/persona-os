@@ -1,0 +1,65 @@
+{# Reusable LLM config panel. Requires parent x-data to include llmConfig() mixin. #}
+<div class="bg-gray-800/60 border border-gray-700 rounded-xl p-4 mb-5">
+  <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">LLM Config</div>
+  <div class="flex flex-wrap gap-3 items-end">
+
+    <!-- Adapter -->
+    <div class="flex flex-col gap-1 min-w-[140px]">
+      <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">Adapter</label>
+      <select x-model="llmAdapter" @change="onAdapterChange()"
+              class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+        <option value="mock">Mock (offline)</option>
+        <option value="local">Local</option>
+        <option value="openai">OpenAI</option>
+        <option value="anthropic">Anthropic</option>
+        <option value="litellm">LiteLLM</option>
+      </select>
+    </div>
+
+    <!-- Base URL (local / litellm) -->
+    <div x-show="llmAdapter === 'local' || llmAdapter === 'litellm'" x-cloak class="flex flex-col gap-1 min-w-[200px]">
+      <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">Base URL</label>
+      <div class="flex gap-1">
+        <input x-model="llmBaseUrl"
+               placeholder="http://localhost:1234/v1"
+               @change="fetchLocalModels()"
+               class="flex-1 bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" />
+        <button @click="fetchLocalModels()" title="Refresh models"
+                class="px-2 bg-gray-700 hover:bg-gray-600 text-gray-400 rounded-lg text-xs">↺</button>
+      </div>
+    </div>
+
+    <!-- Model -->
+    <div class="flex flex-col gap-1 flex-1 min-w-[160px]">
+      <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">
+        Model
+        <span x-show="localModelsLoading" class="text-indigo-400 ml-1">…</span>
+        <span x-show="llmAdapter === 'local' && !localModelsLoading && localModels.length > 0"
+              class="text-green-400 ml-1 text-xs normal-case" x-text="`${localModels.length} available`"></span>
+        <span x-show="llmAdapter === 'local' && !localModelsLoading && localModels.length === 0 && llmBaseUrl"
+              class="text-red-400 ml-1 text-xs normal-case">unreachable</span>
+      </label>
+      <select x-show="llmAdapter === 'local' && localModels.length > 0" x-cloak
+              x-model="llmModel"
+              class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+        <option value="">— select —</option>
+        <template x-for="m in localModels" :key="m">
+          <option :value="m" x-text="m"></option>
+        </template>
+      </select>
+      <input x-show="!(llmAdapter === 'local' && localModels.length > 0)"
+             x-model="llmModel"
+             :placeholder="llmAdapter==='openai'?'gpt-4o-mini':llmAdapter==='anthropic'?'claude-3-5-haiku-20241022':llmAdapter==='local'?'llama3':''"
+             :disabled="llmAdapter === 'mock'"
+             class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-40" />
+    </div>
+
+    <!-- API Key -->
+    <div x-show="llmAdapter === 'openai' || llmAdapter === 'anthropic' || llmAdapter === 'litellm'" x-cloak class="flex flex-col gap-1 flex-1 min-w-[200px]">
+      <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">API Key</label>
+      <input x-model="llmApiKey" type="password" placeholder="sk-…"
+             class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" />
+    </div>
+
+  </div>
+</div>

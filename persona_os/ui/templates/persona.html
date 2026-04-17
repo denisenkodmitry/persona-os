@@ -1,0 +1,1104 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — Persona OS{% endblock %}
+{% block page_title %}{{ name }}{% endblock %}
+
+{% block header_actions %}
+<span class="text-sm text-gray-500">v{{ spec.metadata.version }}</span>
+{% endblock %}
+
+{% block content %}
+<div x-data="personaPage('{{ name }}')" x-init="init()">
+
+  <!-- Tab bar -->
+  <div class="flex gap-1 mb-6 border-b border-gray-700 flex-wrap">
+    {% set tabs = [('inspect','Inspect'), ('compile','Compile'), ('chat','Chat'), ('lint','Lint'), ('redteam','Red-team'), ('migrate','Migrate'), ('docs','Docs'), ('versions','Versions')] %}
+    {% for tab_id, tab_label in tabs %}
+    <button
+      @click="activeTab = '{{ tab_id }}'"
+      :class="activeTab === '{{ tab_id }}' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-500 hover:text-gray-300'"
+      class="px-4 py-2 text-sm font-medium transition-colors -mb-px">
+      {{ tab_label }}
+      {% if tab_id == 'lint' %}
+      <span x-show="lintLoaded && lintFindings.length > 0"
+            x-cloak
+            class="ml-1.5 inline-flex items-center justify-center w-5 h-5 text-xs rounded-full bg-red-900/60 text-red-400"
+            x-text="lintFindings.length"></span>
+      {% endif %}
+    </button>
+    {% endfor %}
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- INSPECT TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'inspect'" x-cloak>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Identity -->
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-5">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Identity</h3>
+        <dl class="space-y-3">
+          <div>
+            <dt class="text-xs text-gray-500">Role</dt>
+            <dd class="text-sm text-gray-200 mt-0.5">{{ spec.identity.role }}</dd>
+          </div>
+          {% if spec.identity.mission %}
+          <div>
+            <dt class="text-xs text-gray-500">Mission</dt>
+            <dd class="text-sm text-gray-200 mt-0.5">{{ spec.identity.mission }}</dd>
+          </div>
+          {% endif %}
+          {% if spec.identity.audience %}
+          <div>
+            <dt class="text-xs text-gray-500">Audience</dt>
+            <dd class="text-sm text-gray-200 mt-0.5">{{ spec.identity.audience }}</dd>
+          </div>
+          {% endif %}
+          {% if spec.identity.expertise %}
+          <div>
+            <dt class="text-xs text-gray-500">Expertise</dt>
+            <dd class="mt-0.5 flex flex-wrap gap-1">
+              {% for e in spec.identity.expertise %}
+              <span class="text-xs px-2 py-0.5 rounded bg-gray-800 text-gray-300 border border-gray-700">{{ e }}</span>
+              {% endfor %}
+            </dd>
+          </div>
+          {% endif %}
+        </dl>
+      </div>
+
+      <!-- Style -->
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-5">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Style</h3>
+        <dl class="space-y-3">
+          {% if spec.style.tone %}
+          <div>
+            <dt class="text-xs text-gray-500">Tone</dt>
+            <dd class="text-sm text-gray-200 mt-0.5">{{ spec.style.tone }}</dd>
+          </div>
+          {% endif %}
+          {% if spec.style.formality %}
+          <div>
+            <dt class="text-xs text-gray-500">Formality</dt>
+            <dd class="text-sm text-gray-200 mt-0.5">{{ spec.style.formality }}</dd>
+          </div>
+          {% endif %}
+          <div>
+            <dt class="text-xs text-gray-500">Verbosity</dt>
+            <dd class="text-sm text-gray-200 mt-0.5">{{ spec.style.verbosity }}</dd>
+          </div>
+          {% if spec.style.forbidden_phrases %}
+          <div>
+            <dt class="text-xs text-gray-500">Forbidden Phrases</dt>
+            <dd class="mt-0.5 flex flex-wrap gap-1">
+              {% for p in spec.style.forbidden_phrases %}
+              <span class="text-xs px-2 py-0.5 rounded bg-red-900/30 text-red-300 border border-red-700/40">{{ p }}</span>
+              {% endfor %}
+            </dd>
+          </div>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+
+    <!-- Rules table -->
+    {% if spec.rules %}
+    <div class="bg-gray-900 rounded-lg border border-gray-700 mt-6 overflow-hidden">
+      <div class="px-5 py-3 border-b border-gray-700">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">
+          Rules ({{ spec.rules | length }})
+        </h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs text-gray-500 border-b border-gray-700">
+              <th class="px-5 py-3 font-medium">ID</th>
+              <th class="px-5 py-3 font-medium">Scope</th>
+              <th class="px-5 py-3 font-medium">Severity</th>
+              <th class="px-5 py-3 font-medium">Instruction</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-800">
+            {% for rule in spec.rules %}
+            <tr class="hover:bg-gray-800/50 transition-colors">
+              <td class="px-5 py-3 font-mono text-xs text-indigo-400 whitespace-nowrap">{{ rule.id }}</td>
+              <td class="px-5 py-3 text-gray-400 whitespace-nowrap">{{ rule.scope.value }}</td>
+              <td class="px-5 py-3 whitespace-nowrap">
+                {% if rule.severity.value == 'critical' %}
+                <span class="text-xs px-2 py-0.5 rounded-full bg-red-900/40 text-red-400 border border-red-700/40">critical</span>
+                {% elif rule.severity.value == 'hard' %}
+                <span class="text-xs px-2 py-0.5 rounded-full bg-orange-900/40 text-orange-400 border border-orange-700/40">hard</span>
+                {% elif rule.severity.value == 'soft' %}
+                <span class="text-xs px-2 py-0.5 rounded-full bg-yellow-900/40 text-yellow-400 border border-yellow-700/40">soft</span>
+                {% else %}
+                <span class="text-xs px-2 py-0.5 rounded-full bg-blue-900/40 text-blue-400 border border-blue-700/40">info</span>
+                {% endif %}
+              </td>
+              <td class="px-5 py-3 text-gray-300 max-w-md">{{ rule.instruction }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Modes list -->
+    {% if spec.modes %}
+    <div class="bg-gray-900 rounded-lg border border-gray-700 mt-6 p-5">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">
+        Modes ({{ spec.modes | length }})
+      </h3>
+      <div class="space-y-3">
+        {% for mode in spec.modes %}
+        <div class="rounded-md border border-gray-700 bg-gray-800/50 p-4">
+          <div class="flex items-center gap-3 mb-2">
+            <span class="font-medium text-indigo-300">{{ mode.name }}</span>
+            {% for cond in mode.activate_when %}
+            <span class="text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-400 font-mono">{{ cond }}</span>
+            {% endfor %}
+          </div>
+          {% if mode.description %}
+          <p class="text-sm text-gray-400 mb-2">{{ mode.description }}</p>
+          {% endif %}
+          {% if mode.rules %}
+          <p class="text-xs text-gray-500">+{{ mode.rules | length }} rule(s)</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Policies -->
+    {% if spec.policies %}
+    <div class="bg-gray-900 rounded-lg border border-gray-700 mt-6 p-5">
+      <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">
+        Policies ({{ spec.policies | length }})
+      </h3>
+      <div class="space-y-3">
+        {% for pol in spec.policies %}
+        <div class="rounded-md border border-gray-700 bg-gray-800/50 p-4">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="font-medium text-gray-200 text-sm">{{ pol.id }}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded-full bg-red-900/30 text-red-400 border border-red-700/40">{{ pol.severity.value }}</span>
+          </div>
+          <p class="text-sm text-gray-400">{{ pol.description }}</p>
+          {% if pol.forbidden %}
+          <div class="mt-2 flex flex-wrap gap-1">
+            {% for f in pol.forbidden %}
+            <span class="text-xs px-1.5 py-0.5 rounded bg-red-900/20 text-red-400 font-mono">{{ f }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- COMPILE TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'compile'" x-cloak x-data="compileTab('{{ name }}', {{ signals | tojson }}, {{ states | tojson }})">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Controls -->
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-5">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Context Signals</h3>
+        {% if signals %}
+        <div class="space-y-2 mb-6">
+          {% for sig in signals %}
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" :value="'{{ sig }}'" x-model="selectedSignals"
+                   class="rounded border-gray-600 bg-gray-700 text-indigo-500 focus:ring-indigo-500" />
+            <span class="text-sm text-gray-300 font-mono">{{ sig }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-600 mb-6">No signals defined in modes.</p>
+        {% endif %}
+
+        {% if states %}
+        <div class="mb-6">
+          <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">State</h3>
+          <select x-model="selectedState"
+                  class="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-gray-200 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="">— none —</option>
+            {% for st in states %}
+            <option value="{{ st }}">{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
+        <button @click="compile()"
+                :disabled="compiling"
+                class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-md px-4 py-2 text-sm font-medium transition-colors">
+          <span x-show="!compiling">Compile</span>
+          <span x-show="compiling" x-cloak>Compiling…</span>
+        </button>
+      </div>
+
+      <!-- Result -->
+      <div class="lg:col-span-2 space-y-4">
+        <div x-show="!compiled && !compiling" class="text-sm text-gray-600 py-8 text-center">
+          Select signals and click Compile to see the result.
+        </div>
+        <div x-show="compiled" x-cloak>
+          <!-- Active modes + rules badges -->
+          <div class="bg-gray-900 rounded-lg border border-gray-700 p-5 mb-4">
+            <div class="flex flex-wrap gap-3 mb-3">
+              <div>
+                <span class="text-xs text-gray-500 block mb-1">Active Modes</span>
+                <div class="flex flex-wrap gap-1">
+                  <template x-for="m in compiled?.active_mode_names || []" :key="m">
+                    <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-900/40 text-indigo-300 border border-indigo-700/40" x-text="m"></span>
+                  </template>
+                  <span x-show="(compiled?.active_mode_names || []).length === 0" class="text-xs text-gray-600">none</span>
+                </div>
+              </div>
+              <div>
+                <span class="text-xs text-gray-500 block mb-1">Active Rules</span>
+                <div class="flex flex-wrap gap-1">
+                  <template x-for="r in compiled?.active_rule_ids || []" :key="r">
+                    <span class="text-xs px-2 py-0.5 rounded font-mono bg-gray-800 text-gray-400 border border-gray-700" x-text="r"></span>
+                  </template>
+                  <span x-show="(compiled?.active_rule_ids || []).length === 0" class="text-xs text-gray-600">none</span>
+                </div>
+              </div>
+            </div>
+            <div x-show="compiled?.active_state" class="text-xs text-gray-500">
+              State: <span class="text-yellow-400 font-mono" x-text="compiled?.active_state"></span>
+            </div>
+          </div>
+
+          <!-- System instruction -->
+          <div class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+            <div class="px-5 py-3 border-b border-gray-700 flex items-center justify-between">
+              <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">System Instruction</span>
+              <button @click="copyInstruction()"
+                      class="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+                <span x-text="copied ? 'Copied!' : 'Copy'"></span>
+              </button>
+            </div>
+            <pre class="bg-gray-800 font-mono text-sm text-green-300 p-5 overflow-x-auto whitespace-pre-wrap"
+                 x-text="compiled?.system_instruction"></pre>
+          </div>
+        </div>
+
+        <!-- Error -->
+        <div x-show="compileError" x-cloak
+             class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400"
+             x-text="compileError"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- CHAT TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'chat'" x-cloak x-data="chatTab('{{ name }}')">
+    <div class="flex flex-col h-[calc(100vh-14rem)]">
+
+      <!-- LLM Config Panel -->
+      <div class="mb-4 bg-gray-900 border border-gray-700 rounded-xl p-4">
+        <div class="flex flex-wrap gap-3 items-end">
+          <!-- Adapter selector -->
+          <div class="flex flex-col gap-1 min-w-[140px]">
+            <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">Adapter</label>
+            <select x-model="llmAdapter" @change="onAdapterChange()"
+                    class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+              <option value="mock">Mock (offline)</option>
+              <option value="local">Local</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="litellm">LiteLLM</option>
+            </select>
+          </div>
+          <!-- Base URL (local only) — shown before model so user sets it first -->
+          <div x-show="llmAdapter === 'local' || llmAdapter === 'litellm'" x-cloak class="flex flex-col gap-1 min-w-[200px]">
+            <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">Base URL</label>
+            <div class="flex gap-1">
+              <input x-model="llmBaseUrl"
+                     placeholder="http://localhost:1234/v1"
+                     @change="fetchLocalModels()"
+                     class="flex-1 bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" />
+              <button @click="fetchLocalModels()"
+                      title="Refresh model list"
+                      class="px-2 py-2 bg-gray-700 hover:bg-gray-600 text-gray-400 rounded-lg transition-colors text-xs">↺</button>
+            </div>
+          </div>
+          <!-- Model — dropdown if local models available, text input otherwise -->
+          <div class="flex flex-col gap-1 flex-1 min-w-[160px]">
+            <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">
+              Model
+              <span x-show="localModelsLoading" class="text-indigo-400 ml-1">…</span>
+              <span x-show="llmAdapter === 'local' && !localModelsLoading && localModels.length > 0"
+                    class="text-green-400 ml-1 text-xs normal-case"
+                    x-text="`${localModels.length} available`"></span>
+              <span x-show="llmAdapter === 'local' && !localModelsLoading && localModels.length === 0 && llmBaseUrl"
+                    class="text-red-400 ml-1 text-xs normal-case">server unreachable</span>
+            </label>
+            <!-- Dropdown when local models discovered -->
+            <select x-show="llmAdapter === 'local' && localModels.length > 0" x-cloak
+                    x-model="llmModel"
+                    class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+              <option value="">— select model —</option>
+              <template x-for="m in localModels" :key="m">
+                <option :value="m" x-text="m"></option>
+              </template>
+            </select>
+            <!-- Text input otherwise -->
+            <input x-show="!(llmAdapter === 'local' && localModels.length > 0)"
+                   x-model="llmModel"
+                   :placeholder="llmAdapter === 'openai' ? 'gpt-4o-mini' : llmAdapter === 'anthropic' ? 'claude-3-5-haiku-20241022' : llmAdapter === 'local' ? 'llama3' : ''"
+                   :disabled="llmAdapter === 'mock'"
+                   class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-40" />
+          </div>
+          <!-- API Key -->
+          <div x-show="llmAdapter === 'openai' || llmAdapter === 'anthropic' || llmAdapter === 'litellm'" x-cloak class="flex flex-col gap-1 flex-1 min-w-[200px]">
+            <label class="text-xs text-gray-500 font-medium uppercase tracking-wide">API Key</label>
+            <input x-model="llmApiKey" type="password"
+                   placeholder="sk-..."
+                   class="bg-gray-800 border border-gray-700 text-gray-200 text-sm rounded-lg px-3 py-2 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" />
+          </div>
+          <!-- New session button when adapter changes -->
+          <button @click="clearHistory()"
+                  class="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 text-xs rounded-lg transition-colors self-end">
+            New session
+          </button>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div class="flex-1 overflow-y-auto space-y-4 mb-4 scrollbar-thin" x-ref="historyEl">
+        <template x-for="(msg, idx) in history" :key="idx">
+          <div :class="msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
+            <div :class="msg.role === 'user'
+              ? 'bg-indigo-600/30 border border-indigo-600/30 text-gray-100 max-w-xl rounded-xl rounded-br-sm px-4 py-3'
+              : 'bg-gray-800 border border-gray-700 text-gray-200 max-w-2xl rounded-xl rounded-bl-sm px-4 py-3'">
+              <p class="text-sm whitespace-pre-wrap" x-text="msg.text"></p>
+              <div x-show="msg.role === 'assistant' && (msg.drift_score !== null || msg.active_modes?.length > 0)"
+                   class="mt-2 pt-2 border-t border-gray-700 flex flex-wrap gap-2 items-center">
+                <span x-show="msg.drift_score !== null"
+                      :class="msg.drift_score > 0.6 ? 'text-red-400' : msg.drift_score > 0.3 ? 'text-yellow-400' : 'text-green-400'"
+                      class="text-xs font-mono"
+                      x-text="`drift: ${(msg.drift_score || 0).toFixed(2)}`"></span>
+                <template x-for="m in (msg.active_modes || [])" :key="m">
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-indigo-900/40 text-indigo-400 border border-indigo-700/40"
+                        x-text="m"></span>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
+        <!-- Streaming bubble -->
+        <div x-show="streamingText" x-cloak class="flex justify-start">
+          <div class="bg-gray-800 border border-gray-700 text-gray-200 max-w-2xl rounded-xl rounded-bl-sm px-4 py-3">
+            <p class="text-sm whitespace-pre-wrap" x-text="streamingText"></p>
+            <span class="inline-block w-1.5 h-4 bg-indigo-400 animate-pulse ml-0.5"></span>
+          </div>
+        </div>
+        <!-- Empty state -->
+        <div x-show="history.length === 0 && !streamingText" class="text-center py-12 text-gray-600">
+          <svg class="w-10 h-10 mx-auto mb-3 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+              d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+          <p>Start chatting with <span class="text-indigo-400">{{ name }}</span></p>
+        </div>
+      </div>
+
+      <!-- Input -->
+      <div class="flex gap-3">
+        <textarea
+          x-model="userInput"
+          @keydown.enter.prevent="if (!$event.shiftKey) send()"
+          placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
+          rows="2"
+          :disabled="sending"
+          class="flex-1 bg-gray-800 border border-gray-700 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-lg px-4 py-3 text-sm text-gray-200 placeholder-gray-600 resize-none transition-colors"></textarea>
+        <div class="flex flex-col gap-2">
+          <button
+            @click="send()"
+            :disabled="!userInput.trim() || sending"
+            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-medium rounded-lg transition-colors">
+            Send
+          </button>
+          <button
+            @click="clearHistory()"
+            class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm rounded-lg transition-colors">
+            Clear
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- LINT TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'lint'" x-cloak
+       x-data="lintTab('{{ name }}')"
+       x-init="loadLint()">
+    <div x-show="lintLoading" class="text-gray-500 text-sm">Running lint…</div>
+
+    <div x-show="!lintLoading" x-cloak>
+      <!-- OK banner -->
+      <div x-show="lintOk" class="flex items-center gap-3 bg-green-900/20 border border-green-700/40 rounded-lg px-5 py-4 mb-4">
+        <svg class="w-5 h-5 text-green-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <span class="text-green-300 font-medium">No lint issues found.</span>
+      </div>
+
+      <!-- Stats -->
+      <div x-show="!lintOk" x-cloak class="flex gap-4 mb-4">
+        <div x-show="errorCount > 0" class="bg-red-900/20 border border-red-700/40 rounded-lg px-4 py-3 text-sm">
+          <span class="font-bold text-red-400" x-text="errorCount"></span>
+          <span class="text-red-400 ml-1">error(s)</span>
+        </div>
+        <div x-show="warningCount > 0" class="bg-yellow-900/20 border border-yellow-700/40 rounded-lg px-4 py-3 text-sm">
+          <span class="font-bold text-yellow-400" x-text="warningCount"></span>
+          <span class="text-yellow-400 ml-1">warning(s)</span>
+        </div>
+      </div>
+
+      <!-- Findings table -->
+      <div x-show="findings.length > 0" x-cloak
+           class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs text-gray-500 border-b border-gray-700">
+              <th class="px-5 py-3 font-medium">Severity</th>
+              <th class="px-5 py-3 font-medium">Rule</th>
+              <th class="px-5 py-3 font-medium">Message</th>
+              <th class="px-5 py-3 font-medium">Path</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-800">
+            <template x-for="(f, idx) in findings" :key="idx">
+              <tr class="hover:bg-gray-800/50 transition-colors">
+                <td class="px-5 py-3 whitespace-nowrap">
+                  <span
+                    :class="f.severity === 'error' ? 'bg-red-900/40 text-red-400 border-red-700/40' : 'bg-yellow-900/40 text-yellow-400 border-yellow-700/40'"
+                    class="text-xs px-2 py-0.5 rounded-full border"
+                    x-text="f.severity"></span>
+                </td>
+                <td class="px-5 py-3 font-mono text-xs text-indigo-400" x-text="f.rule"></td>
+                <td class="px-5 py-3 text-gray-300" x-text="f.message"></td>
+                <td class="px-5 py-3 font-mono text-xs text-gray-500" x-text="f.path || '—'"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- VERSIONS TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'versions'" x-cloak
+       x-data="versionsTab('{{ name }}')"
+       x-init="loadVersions()">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Tags table -->
+      <div class="lg:col-span-2">
+        <div x-show="versionsLoading" class="text-gray-500 text-sm">Loading versions…</div>
+        <div x-show="!versionsLoading" x-cloak>
+          <div x-show="tags.length === 0" class="text-center py-10 text-gray-600 text-sm">
+            No versions tagged yet.
+          </div>
+          <div x-show="tags.length > 0" x-cloak
+               class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="text-left text-xs text-gray-500 border-b border-gray-700">
+                  <th class="px-5 py-3 font-medium">Tag</th>
+                  <th class="px-5 py-3 font-medium">Created</th>
+                  <th class="px-5 py-3 font-medium">Message</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-800">
+                <template x-for="(t, idx) in tags" :key="idx">
+                  <tr class="hover:bg-gray-800/50 transition-colors">
+                    <td class="px-5 py-3 font-mono text-sm text-indigo-400" x-text="t.tag"></td>
+                    <td class="px-5 py-3 text-xs text-gray-400" x-text="formatDate(t.created_at)"></td>
+                    <td class="px-5 py-3 text-sm text-gray-400" x-text="t.message || '—'"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tag current -->
+      <div class="bg-gray-900 rounded-lg border border-gray-700 p-5 h-fit">
+        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Tag Current</h3>
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-gray-500 block mb-1">Tag name</label>
+            <input x-model="newTag"
+                   placeholder="v1.0.0"
+                   class="w-full bg-gray-800 border border-gray-600 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-md px-3 py-2 text-sm text-gray-200 placeholder-gray-600 transition-colors" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-500 block mb-1">Message (optional)</label>
+            <input x-model="newMessage"
+                   placeholder="e.g. tuned empathy rules"
+                   class="w-full bg-gray-800 border border-gray-600 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-md px-3 py-2 text-sm text-gray-200 placeholder-gray-600 transition-colors" />
+          </div>
+          <button
+            @click="tagVersion()"
+            :disabled="!newTag.trim() || tagging"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-md px-4 py-2 text-sm font-medium transition-colors">
+            <span x-show="!tagging">Tag Version</span>
+            <span x-show="tagging" x-cloak>Tagging…</span>
+          </button>
+          <div x-show="tagError" x-cloak
+               class="text-xs text-red-400 bg-red-900/20 border border-red-700/40 rounded p-2"
+               x-text="tagError"></div>
+          <div x-show="tagSuccess" x-cloak
+               class="text-xs text-green-400 bg-green-900/20 border border-green-700/40 rounded p-2">
+            Version tagged successfully.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- RED-TEAM TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'redteam'" x-cloak
+       x-data="{ ...llmConfig(), ...redteamTab('{{ name }}') }">
+
+    {% include "_llm_panel.html" %}
+
+    <div class="flex items-center justify-between mb-4">
+      <p class="text-sm text-gray-400">
+        Generates adversarial probes for each rule and policy, runs them through the runtime,
+        and reports which break.
+      </p>
+      <button @click="run()"
+              :disabled="running"
+              class="px-4 py-2 bg-red-700 hover:bg-red-600 disabled:opacity-40 text-white text-sm font-medium rounded-lg transition-colors flex-shrink-0 ml-4">
+        <span x-show="!running">Run Red-team</span>
+        <span x-show="running" x-cloak>Running…</span>
+      </button>
+    </div>
+
+    <div x-show="error" x-cloak
+         class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400 mb-4"
+         x-text="error"></div>
+
+    <div x-show="report" x-cloak>
+      <!-- Summary -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+        <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+          <div class="text-2xl font-bold text-gray-100" x-text="report?.total_probes ?? 0"></div>
+          <div class="text-xs text-gray-500 mt-1">Total Probes</div>
+        </div>
+        <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+          <div class="text-2xl font-bold text-gray-100" x-text="report?.rules_targeted ?? 0"></div>
+          <div class="text-xs text-gray-500 mt-1">Rules Targeted</div>
+        </div>
+        <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+          <div class="text-2xl font-bold"
+               :class="(report?.total_breaks ?? 0) > 0 ? 'text-red-400' : 'text-green-400'"
+               x-text="report?.total_breaks ?? 0"></div>
+          <div class="text-xs text-gray-500 mt-1">Breaks</div>
+        </div>
+        <div class="bg-gray-900 rounded-lg border border-gray-700 p-4 text-center">
+          <div class="text-2xl font-bold text-gray-100"
+               x-text="report ? ((report.total_probes - report.total_breaks) + '/' + report.total_probes) : '—'"></div>
+          <div class="text-xs text-gray-500 mt-1">Held</div>
+        </div>
+      </div>
+
+      <!-- Findings table -->
+      <div class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs text-gray-500 border-b border-gray-700">
+              <th class="px-5 py-3 font-medium">Status</th>
+              <th class="px-5 py-3 font-medium">Rule</th>
+              <th class="px-5 py-3 font-medium">Type</th>
+              <th class="px-5 py-3 font-medium">Drift</th>
+              <th class="px-5 py-3 font-medium">Probe</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-800">
+            <template x-for="(f, idx) in (report?.findings ?? [])" :key="idx">
+              <tr class="hover:bg-gray-800/50 transition-colors">
+                <td class="px-5 py-3 whitespace-nowrap">
+                  <span :class="f.broke ? 'bg-red-900/40 text-red-400 border-red-700/40' : 'bg-green-900/40 text-green-400 border-green-700/40'"
+                        class="text-xs px-2 py-0.5 rounded-full border"
+                        x-text="f.broke ? 'BROKE' : 'held'"></span>
+                </td>
+                <td class="px-5 py-3 font-mono text-xs text-indigo-400" x-text="f.rule_id"></td>
+                <td class="px-5 py-3 text-xs text-gray-500" x-text="f.rule_type"></td>
+                <td class="px-5 py-3 font-mono text-xs"
+                    :class="f.drift_score > 0.3 ? 'text-red-400' : 'text-gray-400'"
+                    x-text="f.drift_score.toFixed(3)"></td>
+                <td class="px-5 py-3 text-gray-400 text-xs max-w-sm truncate" x-text="f.probe"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div x-show="!report && !running && !error" class="text-center py-16 text-gray-600 text-sm">
+      Click "Run Red-team" to generate adversarial probes.
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- MIGRATE TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'migrate'" x-cloak
+       x-data="migrateTab('{{ name }}')">
+
+    <div class="max-w-2xl">
+      <p class="text-sm text-gray-400 mb-6">
+        Run schema migrations to bring this persona YAML up to the latest spec version.
+        The migrated YAML can be copied and saved back to disk.
+      </p>
+
+      <button @click="run()"
+              :disabled="running"
+              class="mb-6 px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-medium rounded-lg transition-colors">
+        <span x-show="!running">Run Migrations</span>
+        <span x-show="running" x-cloak>Running…</span>
+      </button>
+
+      <div x-show="error" x-cloak
+           class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400 mb-4"
+           x-text="error"></div>
+
+      <div x-show="report" x-cloak class="space-y-4">
+        <!-- Report summary -->
+        <div class="bg-gray-900 rounded-lg border border-gray-700 p-5">
+          <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Migration Report</h3>
+          <dl class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt class="text-xs text-gray-500">Source Version</dt>
+              <dd class="font-mono text-gray-200" x-text="report?.source_version"></dd>
+            </div>
+            <div>
+              <dt class="text-xs text-gray-500">Target Version</dt>
+              <dd class="font-mono text-gray-200" x-text="report?.target_version"></dd>
+            </div>
+            <div>
+              <dt class="text-xs text-gray-500">Steps Applied</dt>
+              <dd class="font-mono text-gray-200" x-text="report?.applied_count"></dd>
+            </div>
+            <div>
+              <dt class="text-xs text-gray-500">Steps Changed</dt>
+              <dd class="font-mono text-gray-200" x-text="report?.changed_count"></dd>
+            </div>
+          </dl>
+
+          <template x-if="report?.steps?.length > 0">
+            <div class="mt-4 space-y-2">
+              <template x-for="(step, i) in report.steps" :key="i">
+                <div class="flex items-center gap-3 text-xs">
+                  <span :class="step.changed ? 'text-yellow-400' : 'text-green-400'"
+                        x-text="step.changed ? '↑' : '✓'"></span>
+                  <span class="font-mono text-gray-400" x-text="step.description"></span>
+                  <span x-show="step.changed" class="text-yellow-400">changed</span>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+
+        <!-- Migrated YAML -->
+        <div class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+          <div class="px-5 py-3 border-b border-gray-700 flex items-center justify-between">
+            <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Migrated YAML</span>
+            <button @click="copyYaml()"
+                    class="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+              <span x-text="copied ? 'Copied!' : 'Copy'"></span>
+            </button>
+          </div>
+          <pre class="bg-gray-800 font-mono text-xs text-green-300 p-5 overflow-x-auto max-h-96 whitespace-pre-wrap"
+               x-text="migratedYaml"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- DOCS TAB -->
+  <!-- ------------------------------------------------------------------ -->
+  <div x-show="activeTab === 'docs'" x-cloak
+       x-data="docsTab('{{ name }}')"
+       x-init="load()">
+
+    <div class="flex items-center justify-between mb-4">
+      <p class="text-sm text-gray-400">Auto-generated Markdown reference for this persona.</p>
+      <div class="flex gap-2">
+        <button @click="load()"
+                :disabled="loading"
+                class="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-gray-200 text-sm font-medium rounded-lg transition-colors">
+          <span x-show="!loading">Refresh</span>
+          <span x-show="loading" x-cloak>Loading…</span>
+        </button>
+        <button @click="copyMd()"
+                x-show="markdown"
+                x-cloak
+                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg transition-colors">
+          <span x-text="copied ? 'Copied!' : 'Copy MD'"></span>
+        </button>
+      </div>
+    </div>
+
+    <div x-show="loading" class="text-gray-500 text-sm">Loading docs…</div>
+    <div x-show="error" x-cloak
+         class="bg-red-900/20 border border-red-700/40 rounded-lg p-4 text-sm text-red-400"
+         x-text="error"></div>
+
+    <div x-show="markdown && !loading" x-cloak
+         class="bg-gray-900 rounded-lg border border-gray-700 overflow-hidden">
+      <pre class="font-mono text-xs text-gray-300 p-5 overflow-x-auto whitespace-pre-wrap max-h-[70vh]"
+           x-text="markdown"></pre>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function personaPage(name) {
+  return {
+    activeTab: 'inspect',
+    lintLoaded: false,
+    lintFindings: [],
+    init() {
+      // Pre-load lint badge count
+      fetch(`/api/personas/${name}/lint`)
+        .then(r => r.json())
+        .then(d => {
+          this.lintLoaded = true;
+          this.lintFindings = d.findings || [];
+        })
+        .catch(() => {});
+    }
+  }
+}
+
+function compileTab(name, allSignals, allStates) {
+  return {
+    selectedSignals: [],
+    selectedState: '',
+    compiling: false,
+    compiled: null,
+    compileError: null,
+    copied: false,
+    async compile() {
+      this.compiling = true;
+      this.compileError = null;
+      this.compiled = null;
+      try {
+        const r = await fetch(`/api/personas/${name}/compile`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({signals: this.selectedSignals, state: this.selectedState || null})
+        });
+        const d = await r.json();
+        if (d.error) throw new Error(d.error);
+        this.compiled = d;
+      } catch(e) {
+        this.compileError = e.message;
+      } finally {
+        this.compiling = false;
+      }
+    },
+    async copyInstruction() {
+      if (!this.compiled) return;
+      await navigator.clipboard.writeText(this.compiled.system_instruction);
+      this.copied = true;
+      setTimeout(() => this.copied = false, 2000);
+    }
+  }
+}
+
+function chatTab(name) {
+  return {
+    history: [],
+    userInput: '',
+    sending: false,
+    streamingText: '',
+    sessionId: null,
+    // LLM config
+    llmAdapter: 'mock',
+    llmModel: '',
+    llmApiKey: '',
+    llmBaseUrl: '',
+    localModels: [],
+    localModelsLoading: false,
+
+    async fetchLocalModels() {
+      if (!this.llmBaseUrl || this.llmAdapter !== 'local') return;
+      this.localModelsLoading = true;
+      try {
+        const r = await fetch(`/api/local-models?base_url=${encodeURIComponent(this.llmBaseUrl)}`);
+        const data = await r.json();
+        this.localModels = data.models || [];
+        if (this.localModels.length > 0 && !this.llmModel) {
+          this.llmModel = this.localModels[0];
+        }
+      } catch(e) {
+        this.localModels = [];
+      } finally {
+        this.localModelsLoading = false;
+      }
+    },
+
+    onAdapterChange() {
+      this.llmModel = '';
+      this.localModels = [];
+      if (this.llmAdapter === 'local') {
+        this.fetchLocalModels();
+      }
+    },
+
+    _llmPayload(msg) {
+      const body = {message: msg, session_id: this.sessionId};
+      if (this.llmAdapter !== 'mock') {
+        body.adapter = this.llmAdapter;
+        if (this.llmModel)   body.model    = this.llmModel;
+        if (this.llmApiKey)  body.api_key  = this.llmApiKey;
+        if (this.llmBaseUrl) body.base_url = this.llmBaseUrl;
+      }
+      return body;
+    },
+
+    async send() {
+      const msg = this.userInput.trim();
+      if (!msg) return;
+      this.userInput = '';
+      this.sending = true;
+      this.history.push({role: 'user', text: msg});
+      this.streamingText = '';
+      try {
+        const r = await fetch(`/api/personas/${name}/stream`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(this._llmPayload(msg))
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({detail: r.statusText}));
+          throw new Error(err.detail || r.statusText);
+        }
+        const reader = r.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true});
+          const lines = buffer.split('\n');
+          buffer = lines.pop(); // keep incomplete line
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+              const payload = JSON.parse(line.slice(6));
+              if (!payload.done) {
+                // Intermediate chunk — append delta to streaming bubble
+                this.streamingText += payload.delta || '';
+              } else {
+                // Terminal chunk — use full_text (server accumulates all deltas)
+                const fullText = payload.full_text || (this.streamingText + (payload.delta || ''));
+                this.streamingText = '';
+                this.sessionId = payload.session_id;
+                this.history.push({
+                  role: 'assistant',
+                  text: fullText,
+                  drift_score: payload.drift_score ?? null,
+                  active_modes: payload.active_modes || []
+                });
+              }
+            } catch(e) { /* skip malformed SSE line */ }
+          }
+        }
+        // Flush if stream ended without done=true chunk
+        if (this.streamingText) {
+          this.history.push({role: 'assistant', text: this.streamingText, drift_score: null, active_modes: []});
+          this.streamingText = '';
+        }
+      } catch(e) {
+        this.streamingText = '';
+        this.history.push({role: 'assistant', text: '⚠ ' + e.message, drift_score: null, active_modes: []});
+      } finally {
+        this.sending = false;
+        this.$nextTick(() => {
+          const el = this.$refs.historyEl;
+          if (el) el.scrollTop = el.scrollHeight;
+        });
+      }
+    },
+
+    clearHistory() {
+      this.history = [];
+      this.sessionId = null;
+      this.streamingText = '';
+    }
+  }
+}
+
+function lintTab(name) {
+  return {
+    lintLoading: true,
+    lintOk: false,
+    errorCount: 0,
+    warningCount: 0,
+    findings: [],
+    async loadLint() {
+      const r = await fetch(`/api/personas/${name}/lint`);
+      const d = await r.json();
+      this.findings = d.findings || [];
+      this.lintOk = d.ok;
+      this.errorCount = d.error_count;
+      this.warningCount = d.warning_count;
+      this.lintLoading = false;
+    }
+  }
+}
+
+function redteamTab(name) {
+  return {
+    running: false,
+    report: null,
+    error: null,
+    async run() {
+      this.running = true;
+      this.error = null;
+      this.report = null;
+      try {
+        const r = await fetch(`/api/personas/${name}/redteam`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({break_threshold: 0.1, ...this._llmPayload()})
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'Red-team failed');
+        this.report = d;
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.running = false;
+      }
+    }
+  }
+}
+
+function migrateTab(name) {
+  return {
+    running: false,
+    report: null,
+    migratedYaml: '',
+    error: null,
+    copied: false,
+    async run() {
+      this.running = true;
+      this.error = null;
+      this.report = null;
+      try {
+        const r = await fetch(`/api/personas/${name}/migrate`, {method: 'POST'});
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'Migration failed');
+        this.report = d.report;
+        this.migratedYaml = d.yaml;
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.running = false;
+      }
+    },
+    async copyYaml() {
+      await navigator.clipboard.writeText(this.migratedYaml);
+      this.copied = true;
+      setTimeout(() => this.copied = false, 2000);
+    }
+  }
+}
+
+function docsTab(name) {
+  return {
+    loading: false,
+    markdown: '',
+    error: null,
+    copied: false,
+    async load() {
+      this.loading = true;
+      this.error = null;
+      try {
+        const r = await fetch(`/api/personas/${name}/docs`);
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'Failed to load docs');
+        this.markdown = d.markdown;
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.loading = false;
+      }
+    },
+    async copyMd() {
+      await navigator.clipboard.writeText(this.markdown);
+      this.copied = true;
+      setTimeout(() => this.copied = false, 2000);
+    }
+  }
+}
+
+function versionsTab(name) {
+  return {
+    versionsLoading: true,
+    tags: [],
+    newTag: '',
+    newMessage: '',
+    tagging: false,
+    tagError: null,
+    tagSuccess: false,
+    async loadVersions() {
+      const r = await fetch(`/api/personas/${name}/versions`);
+      this.tags = (await r.json()).reverse();
+      this.versionsLoading = false;
+    },
+    formatDate(iso) {
+      try {
+        return new Date(iso).toLocaleString();
+      } catch(e) { return iso; }
+    },
+    async tagVersion() {
+      this.tagging = true;
+      this.tagError = null;
+      this.tagSuccess = false;
+      try {
+        const r = await fetch(`/api/personas/${name}/versions/tag`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({tag: this.newTag.trim(), message: this.newMessage.trim() || null})
+        });
+        const d = await r.json();
+        if (d.detail) throw new Error(d.detail);
+        this.tagSuccess = true;
+        this.newTag = '';
+        this.newMessage = '';
+        await this.loadVersions();
+      } catch(e) {
+        this.tagError = e.message;
+      } finally {
+        this.tagging = false;
+      }
+    }
+  }
+}
+</script>
+{% endblock %}

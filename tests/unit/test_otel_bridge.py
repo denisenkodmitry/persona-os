@@ -63,9 +63,20 @@ class _FakeTraceModule:
         pass
 
 
-# Inject stub before any import of the bridge
-sys.modules.setdefault("opentelemetry", type(sys)("opentelemetry"))
-sys.modules["opentelemetry.trace"] = _FakeTraceModule()  # type: ignore[assignment]
+# Inject stub before any import of the bridge.
+#
+# We FORCE-replace sys.modules["opentelemetry"] rather than using setdefault
+# because pytest plugins (e.g. langsmith) import the real opentelemetry SDK
+# before test modules are collected, so setdefault would be a no-op.
+# We restore the originals after the module's tests run via an autouse fixture.
+_saved_otel_pkg   = sys.modules.get("opentelemetry")
+_saved_otel_trace = sys.modules.get("opentelemetry.trace")
+
+_fake_trace_module = _FakeTraceModule()
+_otel_pkg = type(sys)("opentelemetry")
+_otel_pkg.trace = _fake_trace_module  # type: ignore[assignment]
+sys.modules["opentelemetry"]       = _otel_pkg           # type: ignore[assignment]
+sys.modules["opentelemetry.trace"] = _fake_trace_module  # type: ignore[assignment]
 
 
 # Now import the bridge (it will find our stub)
@@ -101,6 +112,24 @@ def test_attr_mapping_non_primitive():
 # ---------------------------------------------------------------------------
 # OTelTracer
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True, scope="module")
+def restore_real_otel():
+    """Restore the real opentelemetry modules after this test module finishes."""
+    yield
+    import importlib
+    if _saved_otel_pkg is not None:
+        sys.modules["opentelemetry"] = _saved_otel_pkg
+    else:
+        sys.modules.pop("opentelemetry", None)
+    if _saved_otel_trace is not None:
+        sys.modules["opentelemetry.trace"] = _saved_otel_trace
+    else:
+        sys.modules.pop("opentelemetry.trace", None)
+    # Reload the bridge so later tests see the real SDK again
+    sys.modules.pop("persona_os.observability.otel_bridge", None)
+    importlib.import_module("persona_os.observability.otel_bridge")
 
 
 @pytest.fixture(autouse=True)
@@ -176,23 +205,29 @@ def test_otel_tracer_also_records_internal_spans():
     assert tracer.spans[0].name == "step"
 
 
-def test_otel_tracer_import_error_without_sdk(monkeypatch):
-    """OTelTracer raises ImportError if opentelemetry is not installed."""
+def test_otel_tracer_import_error_without_sdk():
+    """OTelTracer raises ImportError if opentelemetry is not installed.
+
+    We set sys.modules entries to None, which causes Python to raise
+    ImportError even when the real package is installed on the system
+    (``import X halted; None in sys.modules``).
+    """
     import importlib
 
-    # Temporarily hide the stub
-    real = sys.modules.pop("opentelemetry.trace", None)
+    saved_otel  = sys.modules.get("opentelemetry")
+    saved_trace = sys.modules.get("opentelemetry.trace")
+    # Setting to None is the standard way to block an import in sys.modules
+    sys.modules["opentelemetry"]       = None  # type: ignore[assignment]
+    sys.modules["opentelemetry.trace"] = None  # type: ignore[assignment]
+    sys.modules.pop("persona_os.observability.otel_bridge", None)
     try:
         with pytest.raises(ImportError, match="opentelemetry"):
-            # Re-import with stub removed
-            if "persona_os.observability.otel_bridge" in sys.modules:
-                del sys.modules["persona_os.observability.otel_bridge"]
             from persona_os.observability.otel_bridge import OTelTracer as _OT
             _OT()
     finally:
-        if real is not None:
-            sys.modules["opentelemetry.trace"] = real
-        # Reload the bridge back with the stub
-        if "persona_os.observability.otel_bridge" in sys.modules:
-            del sys.modules["persona_os.observability.otel_bridge"]
+        # Restore our fake stubs (not the real package)
+        sys.modules["opentelemetry"]       = saved_otel   # type: ignore[assignment]
+        sys.modules["opentelemetry.trace"] = saved_trace  # type: ignore[assignment]
+        # Reload the bridge so it picks up the stubs again
+        sys.modules.pop("persona_os.observability.otel_bridge", None)
         importlib.import_module("persona_os.observability.otel_bridge")

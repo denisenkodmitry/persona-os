@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from persona_os.adapters.base import ModelAdapter
 from persona_os.adapters.mock import MockAdapter
 from persona_os.runtime.engine import Runtime
 from persona_os.spec.models import PersonaSpec
@@ -16,6 +17,8 @@ class ABRunDelta(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_message: str
+    response_a: str = ""
+    response_b: str = ""
     score_a: float
     score_b: float
     score_delta: float
@@ -56,7 +59,7 @@ class ABRunner:
         spec_a: PersonaSpec,
         spec_b: PersonaSpec,
         *,
-        adapter: MockAdapter | None = None,
+        adapter: ModelAdapter | None = None,
         canned_pool: list[str] | None = None,
     ) -> None:
         self._spec_a = spec_a
@@ -64,7 +67,7 @@ class ABRunner:
         self._canned_pool = canned_pool
         self._adapter = adapter
 
-    def _make_adapter(self, index: int) -> MockAdapter:
+    def _make_adapter(self, index: int) -> ModelAdapter:
         if self._adapter:
             return self._adapter
         if self._canned_pool:
@@ -99,6 +102,8 @@ class ABRunner:
 
             delta = ABRunDelta(
                 user_message=message,
+                response_a=result_a.text,
+                response_b=result_b.text,
                 score_a=score_a,
                 score_b=score_b,
                 score_delta=score_b - score_a,

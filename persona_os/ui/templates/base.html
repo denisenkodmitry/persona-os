@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Persona OS{% endblock %}</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            gray: {
+              950: '#0a0a0f',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Alpine.js CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: #1f2937; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+  </style>
+</head>
+<body class="dark h-full bg-gray-950 text-gray-100 font-sans">
+  <div class="flex h-screen overflow-hidden">
+    <!-- Sidebar -->
+    <aside class="flex flex-col w-64 bg-gray-800 border-r border-gray-700 flex-shrink-0">
+      <!-- Logo -->
+      <div class="flex items-center gap-3 px-5 py-4 border-b border-gray-700">
+        <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center flex-shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+          </svg>
+        </div>
+        <div>
+          <div class="text-sm font-semibold text-gray-100">Persona OS</div>
+          <div class="text-xs text-gray-400">Behavior Dashboard</div>
+        </div>
+      </div>
+
+      <!-- Nav links -->
+      <nav class="px-3 py-3 border-b border-gray-700">
+        <a href="/"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 transition-colors {% block nav_dashboard %}{% endblock %}">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 6h16M4 12h16M4 18h7" />
+          </svg>
+          Dashboard
+        </a>
+        <a href="/diff"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 transition-colors {% block nav_diff %}{% endblock %}">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+          Diff
+        </a>
+        <a href="/bench"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 transition-colors {% block nav_bench %}{% endblock %}">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          Benchmark
+        </a>
+        <a href="/ab"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 transition-colors {% block nav_ab %}{% endblock %}">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+          </svg>
+          A/B Test
+        </a>
+        <a href="/create-suite"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 transition-colors {% block nav_create_suite %}{% endblock %}">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 4v16m8-8H4" />
+          </svg>
+          New Suite
+        </a>
+        <a href="/extract"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 transition-colors {% block nav_extract %}{% endblock %}">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          Extract
+        </a>
+      </nav>
+
+      <!-- Personas list -->
+      <div class="flex-1 overflow-y-auto scrollbar-thin px-3 py-3">
+        <div class="flex items-center justify-between px-3 mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Personas</span>
+          <a href="/create-persona" title="New persona"
+             class="text-gray-500 hover:text-indigo-400 transition-colors text-sm font-medium leading-none">＋</a>
+        </div>
+        {% for persona_name in personas %}
+        <a href="/persona/{{ persona_name }}"
+           class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-400 hover:bg-gray-700 hover:text-gray-100 transition-colors truncate">
+          <div class="w-2 h-2 rounded-full bg-indigo-400 flex-shrink-0"></div>
+          <span class="truncate">{{ persona_name }}</span>
+        </a>
+        {% else %}
+        <p class="text-xs text-gray-600 px-3">No personas loaded</p>
+        {% endfor %}
+      </div>
+
+      <!-- Version footer -->
+      <div class="px-5 py-3 border-t border-gray-700">
+        <span class="text-xs text-gray-600">Persona OS v1.0.0</span>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <!-- Top bar -->
+      <header class="flex items-center justify-between px-6 py-4 bg-gray-900 border-b border-gray-700 flex-shrink-0">
+        <h1 class="text-lg font-semibold text-gray-100">{% block page_title %}Dashboard{% endblock %}</h1>
+        <div class="flex items-center gap-3">
+          {% block header_actions %}{% endblock %}
+          <button
+            onclick="fetch('/api/personas/reload', {method:'POST'}).then(r=>r.json()).then(d=>{ window.location.reload(); })"
+            class="flex items-center gap-2 px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-white rounded-md transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      <!-- Page content -->
+      <main class="flex-1 overflow-y-auto p-6">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+<script>
+/* Shared LLM config mixin — spread into any Alpine component:
+   x-data="{ ...llmConfig(), myOwnState... }"
+   Then call this._llmPayload() to get {adapter, model, api_key, base_url} or {}
+*/
+function llmConfig() {
+  return {
+    llmAdapter: 'mock',
+    llmModel: '',
+    llmApiKey: '',
+    llmBaseUrl: '',
+    localModels: [],
+    localModelsLoading: false,
+
+    async fetchLocalModels() {
+      if (!this.llmBaseUrl || this.llmAdapter !== 'local') return;
+      this.localModelsLoading = true;
+      try {
+        const r = await fetch(`/api/local-models?base_url=${encodeURIComponent(this.llmBaseUrl)}`);
+        const data = await r.json();
+        this.localModels = data.models || [];
+        if (this.localModels.length > 0 && !this.llmModel) this.llmModel = this.localModels[0];
+      } catch(e) {
+        this.localModels = [];
+      } finally {
+        this.localModelsLoading = false;
+      }
+    },
+
+    onAdapterChange() {
+      this.llmModel = '';
+      this.localModels = [];
+      if (this.llmAdapter === 'local') this.fetchLocalModels();
+    },
+
+    _llmPayload() {
+      const p = { adapter: this.llmAdapter };
+      if (this.llmModel)   p.model    = this.llmModel;
+      if (this.llmApiKey)  p.api_key  = this.llmApiKey;
+      if (this.llmBaseUrl) p.base_url = this.llmBaseUrl;
+      return p;
+    }
+  };
+}
+</script>
+</body>
+</html>

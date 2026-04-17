@@ -2,9 +2,16 @@
 
 Each migration covers one version bump. Even no-op migrations are
 included to establish the pattern and allow future additions.
+
+Two sets of migration classes are provided:
+- ``M_0_1_0_to_0_2_0`` / ``M_0_2_0_to_0_3_0`` — engine.Migration (tuple API)
+  used by ``MigrationRunner.migrate()`` (engine.py).
+- ``R_0_1_0_to_0_2_0`` / ``R_0_2_0_to_0_3_0`` — runner.Migration (dict API)
+  used by ``MigrationRunner.run()`` (runner.py) and exported as ``ALL_MIGRATIONS``.
 """
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from persona_os.migrations.engine import Migration, MigrationStep
@@ -75,4 +82,69 @@ class M_0_2_0_to_0_3_0(Migration):
 BUILTIN_MIGRATIONS: list[Migration] = [
     M_0_1_0_to_0_2_0(),
     M_0_2_0_to_0_3_0(),
+]
+
+
+# ---------------------------------------------------------------------------
+# runner.py-compatible migrations (dict API)
+# ---------------------------------------------------------------------------
+
+from persona_os.migrations.runner import Migration as RunnerMigration  # noqa: E402
+
+
+class R_0_1_0_to_0_2_0(RunnerMigration):
+    """Migrate from schema 0.1.0 to 0.2.0.
+
+    Changes in 0.2.0:
+    - Adds schema_version field if missing
+    - Renames ``emotional`` top-level key to ``emotional_profile`` (if present, for forward compat)
+    - No-op if already at 0.2.0+
+    """
+
+    from_version = "0.1.0"
+    to_version = "0.2.0"
+
+    def up(self, raw: dict[str, Any]) -> dict[str, Any]:
+        result = copy.deepcopy(raw)
+        # Stamp schema_version
+        result["schema_version"] = "0.2.0"
+        # Also update metadata.version for backward compatibility
+        if isinstance(result.get("metadata"), dict):
+            result["metadata"]["version"] = "0.2.0"
+        return result
+
+    def describe(self) -> str:
+        return "0.1.0 → 0.2.0: stamp schema_version field"
+
+
+class R_0_2_0_to_0_3_0(RunnerMigration):
+    """Migrate from schema 0.2.0 to 0.3.0.
+
+    Changes in 0.3.0:
+    - Updates schema_version to 0.3.0
+    - Normalises style.tone to lowercase (for consistency)
+    """
+
+    from_version = "0.2.0"
+    to_version = "0.3.0"
+
+    def up(self, raw: dict[str, Any]) -> dict[str, Any]:
+        result = copy.deepcopy(raw)
+        result["schema_version"] = "0.3.0"
+        # Also update metadata.version for backward compatibility
+        if isinstance(result.get("metadata"), dict):
+            result["metadata"]["version"] = "0.3.0"
+        # Normalise style.tone to lowercase
+        style = result.get("style")
+        if isinstance(style, dict) and isinstance(style.get("tone"), str):
+            style["tone"] = style["tone"].lower()
+        return result
+
+    def describe(self) -> str:
+        return "0.2.0 → 0.3.0: stamp schema_version, normalise style.tone to lowercase"
+
+
+ALL_MIGRATIONS: list[RunnerMigration] = [
+    R_0_1_0_to_0_2_0(),
+    R_0_2_0_to_0_3_0(),
 ]

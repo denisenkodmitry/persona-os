@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "persona-os"
-version = "1.0.0"
+version = "1.0.1"
 description = "Behavior OS for AI agents — define, compile, test, and govern agent behavior as code."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -40,10 +40,21 @@ serve = [
     "fastapi>=0.111",
     "uvicorn[standard]>=0.30",
 ]
+ui = [
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "jinja2>=3.1",
+    "aiofiles>=23.0",
+    "python-multipart>=0.0.9",
+]
 otel = [
     "opentelemetry-api>=1.24",
     "opentelemetry-sdk>=1.24",
     "opentelemetry-exporter-otlp-proto-grpc>=1.24",
+]
+lsp = [
+    "pygls>=1.3",
+    "lsprotocol>=2023.0",
 ]
 dev = [
     "pytest>=8.0",
@@ -86,3 +97,21 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["persona_os"]
+omit = [
+    "persona_os/ui/*",          # browser-level UI — tested manually
+    "persona_os/lsp/*",         # requires pygls[lsp] extra
+    "persona_os/serving/*",     # FastAPI serving layer
+    "*/site-packages/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "@(abc\\.)?abstractmethod",
+]

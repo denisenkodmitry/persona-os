@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Persona OS{% endblock %}
+{% block nav_dashboard %}bg-gray-700 text-gray-100{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div
+  x-data="dashboard()"
+  x-init="load()"
+>
+  <!-- Stats bar -->
+  <div class="grid grid-cols-3 gap-4 mb-6">
+    <div class="bg-gray-900 rounded-lg border border-gray-700 px-5 py-4">
+      <div class="text-3xl font-bold text-indigo-400" x-text="stats.total_personas">—</div>
+      <div class="text-sm text-gray-400 mt-1">Personas</div>
+    </div>
+    <div class="bg-gray-900 rounded-lg border border-gray-700 px-5 py-4">
+      <div class="text-3xl font-bold text-indigo-400" x-text="stats.total_rules">—</div>
+      <div class="text-sm text-gray-400 mt-1">Total Rules</div>
+    </div>
+    <div class="bg-gray-900 rounded-lg border border-gray-700 px-5 py-4">
+      <div class="text-3xl font-bold text-indigo-400" x-text="stats.total_modes">—</div>
+      <div class="text-sm text-gray-400 mt-1">Total Modes</div>
+    </div>
+  </div>
+
+  <!-- Loading state -->
+  <div x-show="loading" class="text-gray-500 text-sm">Loading personas…</div>
+
+  <!-- Persona cards grid -->
+  <div
+    x-show="!loading"
+    x-cloak
+    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+  >
+    <template x-for="p in personas" :key="p.name">
+      <a :href="`/persona/${p.name}`"
+         class="block bg-gray-900 rounded-lg border border-gray-700 hover:border-indigo-500 hover:shadow-lg hover:shadow-indigo-900/20 transition-all p-5 group">
+        <div class="flex items-start justify-between mb-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-md bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center flex-shrink-0">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="font-semibold text-gray-100 truncate group-hover:text-indigo-300 transition-colors" x-text="p.name"></div>
+              <div class="text-xs text-gray-500" x-text="`v${p.version}`"></div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-sm text-gray-400 mb-4 line-clamp-2"
+           x-text="p.description || 'No description'"></p>
+
+        <div class="flex items-center gap-4 text-xs text-gray-500 mb-3">
+          <span class="flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            <span x-text="`${p.rule_count} rules`"></span>
+          </span>
+          <span class="flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
+            </svg>
+            <span x-text="`${p.mode_count} modes`"></span>
+          </span>
+        </div>
+
+        <!-- Tags -->
+        <div class="flex flex-wrap gap-1" x-show="p.tags && p.tags.length > 0">
+          <template x-for="tag in p.tags" :key="tag">
+            <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-900/40 text-indigo-300 border border-indigo-700/40"
+                  x-text="tag"></span>
+          </template>
+        </div>
+      </a>
+    </template>
+
+    <!-- Empty state -->
+    <div x-show="personas.length === 0 && !loading"
+         class="col-span-3 text-center py-16 text-gray-600">
+      <svg class="w-12 h-12 mx-auto mb-4 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+          d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+      </svg>
+      <p class="text-lg font-medium text-gray-600">No personas found</p>
+      <p class="text-sm mt-1 text-gray-700">Add *.yaml files to the personas directory and click Refresh</p>
+    </div>
+  </div>
+</div>
+
+<script>
+function dashboard() {
+  return {
+    loading: true,
+    personas: [],
+    stats: { total_personas: 0, total_rules: 0, total_modes: 0 },
+    async load() {
+      const r = await fetch('/api/personas');
+      this.personas = await r.json();
+      this.stats.total_personas = this.personas.length;
+      this.stats.total_rules = this.personas.reduce((s, p) => s + p.rule_count, 0);
+      this.stats.total_modes = this.personas.reduce((s, p) => s + p.mode_count, 0);
+      this.loading = false;
+    }
+  }
+}
+</script>
+{% endblock %}

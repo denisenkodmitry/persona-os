@@ -106,8 +106,6 @@ def render_instructions(
         sections.append(
             "CRITICAL RULE — LANGUAGE: Detect the language of the user's message and respond "
             "in THAT SAME language. This is mandatory and overrides all other instructions. "
-            "If the user writes in Russian — reply in Russian. "
-            "Если пользователь пишет по-русски — отвечай по-русски. "
             "Never default to English when the user writes in another language."
         )
     sections.append(render_identity(identity))

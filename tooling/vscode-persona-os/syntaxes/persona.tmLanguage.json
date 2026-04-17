@@ -1,0 +1,109 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Persona YAML",
+  "scopeName": "source.persona.yaml",
+  "fileTypes": ["persona.yaml", "persona.yml"],
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#schema-version" },
+    { "include": "#top-level-keys" },
+    { "include": "#persona-values" },
+    { "include": "#yaml-base" }
+  ],
+  "repository": {
+    "comment": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.persona.yaml"
+    },
+    "schema-version": {
+      "match": "^(schema_version):\\s*(.+)$",
+      "captures": {
+        "1": { "name": "keyword.control.persona.yaml" },
+        "2": { "name": "constant.numeric.persona.yaml" }
+      }
+    },
+    "top-level-keys": {
+      "match": "^(metadata|identity|style|rules|modes|state|repair_rules|examples|brand_core|extends):",
+      "captures": {
+        "1": { "name": "entity.name.section.persona.yaml" }
+      }
+    },
+    "persona-values": {
+      "patterns": [
+        {
+          "comment": "Rule scope keywords",
+          "match": "\\b(scope):\\s*(brand_core|policy|advisory|default)\\b",
+          "captures": {
+            "1": { "name": "variable.other.persona.yaml" },
+            "2": { "name": "support.constant.persona.yaml" }
+          }
+        },
+        {
+          "comment": "Severity keywords",
+          "match": "\\b(severity):\\s*(error|warning|info)\\b",
+          "captures": {
+            "1": { "name": "variable.other.persona.yaml" },
+            "2": { "name": "support.constant.persona.yaml" }
+          }
+        },
+        {
+          "comment": "Drift/repair strategy keywords",
+          "match": "\\b(strategy):\\s*(none|advisory|next_turn|regenerate)\\b",
+          "captures": {
+            "1": { "name": "variable.other.persona.yaml" },
+            "2": { "name": "keyword.other.persona.yaml" }
+          }
+        },
+        {
+          "comment": "Boolean values",
+          "match": ":\\s*(true|false|yes|no)\\b",
+          "captures": {
+            "1": { "name": "constant.language.boolean.persona.yaml" }
+          }
+        },
+        {
+          "comment": "Field names (second-level keys)",
+          "match": "^\\s{2,}(\\w[\\w_-]*):",
+          "captures": {
+            "1": { "name": "variable.other.persona.yaml" }
+          }
+        },
+        {
+          "comment": "List item rule id",
+          "match": "^\\s*-\\s+(id):\\s+(.+)$",
+          "captures": {
+            "1": { "name": "keyword.other.id.persona.yaml" },
+            "2": { "name": "string.unquoted.persona.yaml" }
+          }
+        },
+        {
+          "comment": "Forbidden phrases as strings",
+          "match": "(?<=forbidden_phrases:|preferred_phrases:).*",
+          "name": "string.other.persona.yaml"
+        }
+      ]
+    },
+    "yaml-base": {
+      "patterns": [
+        {
+          "match": "\"[^\"]*\"",
+          "name": "string.quoted.double.yaml"
+        },
+        {
+          "match": "'[^']*'",
+          "name": "string.quoted.single.yaml"
+        },
+        {
+          "match": "\\b[0-9]+\\.?[0-9]*\\b",
+          "name": "constant.numeric.yaml"
+        },
+        {
+          "match": "^(\\w[\\w_-]*):",
+          "captures": {
+            "1": { "name": "entity.name.tag.yaml" }
+          }
+        }
+      ]
+    }
+  }
+}
